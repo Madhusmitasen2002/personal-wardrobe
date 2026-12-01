@@ -45,22 +45,24 @@ export default function HomePage() {
   const [loadingWeather, setLoadingWeather] = useState(true);
 
   // Fetch weather by city name
-  const fetchWeatherByCity = async (cityName) => {
-    setLoadingWeather(true);
-    try {
-      const res = await api.get(`/weather?city=${encodeURIComponent(cityName)}`);
-      if (res.data?.data) {
-        setWeather(res.data.data);
-      }
-    } catch (err) {
-      console.warn('Weather fetch error:', err);
-    } finally {
-      setLoadingWeather(false);
-    }
-  };
-
   useEffect(() => {
-    fetchWeatherByCity(city);
+    let cancelled = false;
+    api
+      .get(`/weather?city=${encodeURIComponent(city)}`)
+      .then((res) => {
+        if (!cancelled && res.data?.data) {
+          setWeather(res.data.data);
+        }
+      })
+      .catch((err) => {
+        console.warn('Weather fetch error:', err);
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingWeather(false);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [city]);
 
   // Search custom city
@@ -68,6 +70,7 @@ export default function HomePage() {
     e.preventDefault();
     const trimmed = cityInput.trim();
     if (trimmed) {
+      setLoadingWeather(true);
       setCity(trimmed);
       setCityInput('');
     }
@@ -109,7 +112,7 @@ export default function HomePage() {
     const temp = weather.temp;
     const isRaining = weather.precipitation > 0;
 
-    let advice = '';
+    let advice;
     if (temp < 10) {
       advice = 'Chilly day: Ideal for warm knitwear, a tailored wool coat, and boots.';
     } else if (temp < 18) {
@@ -179,7 +182,10 @@ export default function HomePage() {
                       key={c}
                       type="button"
                       className={`city-pill ${city.toLowerCase() === c.toLowerCase() ? 'city-pill--active' : ''}`}
-                      onClick={() => setCity(c)}
+                      onClick={() => {
+                        setLoadingWeather(true);
+                        setCity(c);
+                      }}
                     >
                       {c}
                     </button>

@@ -1,18 +1,6 @@
-import React from 'react';
-
-/**
- * High-Fashion Parametric Mannequin Avatar
- * Replaces the basic Bitmoji SVG with an aspirational, editorial fashion silhouette.
- * Features:
- * - Parametric anatomical scaling (shoulders, waist cinch, hips, height)
- * - Skin tone + undertone lighting
- * - Multi-layer z-indexing: Skin -> Top -> Bottom -> Layer/Coat -> Footwear -> Accessories
- * - Ambient occlusion drop shadows and pedestal glow
- */
 export default function FashionMannequinAvatar({
   proportions = { shoulders: 50, waist: 50, hips: 50, heightScale: 1.0 },
   skinTone = '#f3c7a2',
-  skinUndertone = 'warm',
   top = null,
   bottom = null,
   layer = null,

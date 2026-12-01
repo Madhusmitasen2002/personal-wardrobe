@@ -13,13 +13,22 @@ const {
 const recommendationCache = new Map();
 const CACHE_TTL = 10 * 60 * 1000;
 
+function invalidateUserStylistCache(userId) {
+  const prefix = `${userId}:`;
+  for (const key of recommendationCache.keys()) {
+    if (key.startsWith(prefix)) {
+      recommendationCache.delete(key);
+    }
+  }
+}
+
 /**
  * Next-Gen AI Stylist Engine
  * Integrates live weather, personal fit, color season, cultural constraints,
  * feedback loop history, and multi-slot layering with strict Zod validation.
  */
 async function generateStylistOutfits(userId, options = {}) {
-  const { prompt = '', occasion = 'Casual', city = 'New York', lat, lon } = options;
+  const { prompt = '', occasion = 'Casual', style = '', city = 'New York', lat, lon } = options;
 
   // 1. Fetch User Profile and Wardrobe Items
   const [user, items] = await Promise.all([
@@ -50,7 +59,7 @@ async function generateStylistOutfits(userId, options = {}) {
   }
 
   // Check cache
-  const cacheKey = `${userId}:${prompt.trim().toLowerCase()}:${occasion.toLowerCase()}:${weather.temp}`;
+  const cacheKey = `${userId}:${prompt.trim().toLowerCase()}:${occasion.toLowerCase()}:${style.toLowerCase()}:${(weather.city || city).toLowerCase()}:${weather.temp}:${Boolean(weather.isRainy)}:${items.length}`;
   const cached = recommendationCache.get(cacheKey);
   if (cached && Date.now() - cached.timestamp < CACHE_TTL) {
     return cached.data;
@@ -67,6 +76,7 @@ async function generateStylistOutfits(userId, options = {}) {
         model: modelName,
         prompt,
         occasion,
+        style,
         weather,
         items,
         user,
@@ -97,6 +107,8 @@ async function generateStylistOutfits(userId, options = {}) {
   // 5. High-Fashion Rules Engine Fallback (Zero Hallucination, 100% Wardrobe Aligned)
   const ruleLooks = generateCuratedLooksWithRules(items, {
     occasion,
+    style,
+    prompt,
     weather,
     userProfile: user,
   });
@@ -115,7 +127,7 @@ async function generateStylistOutfits(userId, options = {}) {
 /**
  * Builds the rich, multi-layered fashion prompt and calls Gemini in JSON mode
  */
-async function callGeminiStylist({ apiKey, model, prompt, occasion, weather, items, user }) {
+async function callGeminiStylist({ apiKey, model, prompt, occasion, style = '', weather, items, user }) {
   const tops = items.filter((i) => i.category === 'top');
   const bottoms = items.filter((i) => i.category === 'bottom');
   const layers = items.filter((i) => i.category === 'layer');
@@ -138,6 +150,7 @@ Your mission is to create 3 exceptionally chic, purposeful, and weather-appropri
 
 ### CLIENT PROFILE & ENVIRONMENTAL REALITY:
 - Occasion: "${occasion}"
+- Desired Style Aesthetic: "${style || user.stylePreferences?.join(', ') || 'Smart Casual, Minimalist'}"
 - Client Request: "${prompt || 'Style 3 distinct looks for ' + occasion}"
 - Live Weather: ${weather.temp}°C (Feels like: ${weather.feelsLike}°C), ${weather.conditionLabel || weather.condition}
   - Precipitation: ${weather.precipitation}mm (${weather.isRainy ? 'Active rain / wet streets' : 'No rain'})
@@ -324,4 +337,5 @@ function mapAndVerifyGarmentIds(outfitList, allItems, weather, user) {
 
 module.exports = {
   generateStylistOutfits,
+  invalidateUserStylistCache,
 };

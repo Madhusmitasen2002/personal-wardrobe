@@ -85,10 +85,11 @@ const deleteOutfit = asyncHandler(async (req, res) => {
 });
 
 const askAiStylist = asyncHandler(async (req, res) => {
-  const { prompt, occasion, city, lat, lon } = req.body;
+  const { prompt, occasion, style, city, lat, lon } = req.body;
   const result = await stylistService.generateStylistOutfits(req.user.userId, {
     prompt,
     occasion,
+    style,
     city,
     lat,
     lon,

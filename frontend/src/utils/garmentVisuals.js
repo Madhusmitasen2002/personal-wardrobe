@@ -96,7 +96,7 @@ export function sampleDominantColor(imageUrl, fallback = '#64748b') {
 
         const hex = rgbToHex(Math.round(r / count), Math.round(g / count), Math.round(b / count));
         resolve(hex);
-      } catch (err) {
+      } catch {
         resolve(fallback);
       }
     };

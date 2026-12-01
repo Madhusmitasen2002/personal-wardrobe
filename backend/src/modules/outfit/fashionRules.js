@@ -19,7 +19,16 @@ const COLOR_HARMONY_PALETTES = [
  * and user preferences.
  */
 function scoreGarmentForContext(item, context = {}) {
-  const { weather = {}, formalityTarget = 5, feedbackWeights = {}, fitPreference = 'regular' } = context;
+  const {
+    weather = {},
+    formalityTarget = 5,
+    feedbackWeights = {},
+    fitPreference = 'regular',
+    styleAesthetic = '',
+    prompt = '',
+    stylePreferences = [],
+    culturalConstraints = [],
+  } = context;
   const temp = weather.feelsLike ?? weather.temp ?? 22;
   const isRainy = weather.isRainy || (weather.precipitation ?? 0) > 0.5;
 
@@ -31,6 +40,8 @@ function scoreGarmentForContext(item, context = {}) {
   const fabric = (item.fabric || '').toLowerCase();
   const length = (item.length || '').toLowerCase();
   const layerType = (item.layerType || '').toLowerCase();
+  const itemName = (item.name || '').toLowerCase();
+  const itemTags = Array.isArray(item.tags) ? item.tags.map((t) => String(t).toLowerCase()) : [];
 
   if (temp < 10) {
     // Freezing / Cold: Require heavy fabrics, outer layers, boots
@@ -74,8 +85,44 @@ function scoreGarmentForContext(item, context = {}) {
     score -= 30; // Strongly penalize casual items (tees, shorts) for formal occasions
   }
 
+  // 4. Style Aesthetic & Prompt Alignment
+  const styleTokens = [
+    ...(styleAesthetic ? styleAesthetic.toLowerCase().split(/[\s,/]+/) : []),
+    ...(Array.isArray(stylePreferences) ? stylePreferences.map((s) => String(s).toLowerCase()) : []),
+    ...(fitPreference ? [fitPreference.toLowerCase()] : []),
+    ...(prompt ? prompt.toLowerCase().split(/[^a-z0-9]+/) : []),
+  ].filter((t) => t.length > 2);
 
-  // 4. Wear Frequency & Fatigue
+  for (const token of styleTokens) {
+    if (itemName.includes(token) || subcat.includes(token) || fabric.includes(token)) {
+      score += 12;
+    }
+    if (itemTags.some((tag) => tag.includes(token))) {
+      score += 14;
+    }
+  }
+
+  // Style-specific garment heuristics
+  const activeStyle = styleAesthetic.toLowerCase();
+  if (activeStyle.includes('minimalist')) {
+    if (['#0f172a', '#1e293b', '#f8fafc', '#ffffff', '#64748b', '#334155'].includes((item.color?.hex || '').toLowerCase())) {
+      score += 10;
+    }
+  } else if (activeStyle.includes('streetwear')) {
+    if (['hoodie', 'sneakers', 'jeans', 'jacket'].includes(subcat) || itemTags.includes('streetwear')) score += 15;
+  } else if (activeStyle.includes('classic') || activeStyle.includes('quiet luxury')) {
+    if (['blazer', 'trousers', 'loafers', 'trench_coat', 'shirt'].includes(subcat) || ['wool', 'cashmere', 'silk', 'linen'].includes(fabric)) {
+      score += 15;
+    }
+  }
+
+  // Cultural / modesty constraints
+  const constraintsLower = (Array.isArray(culturalConstraints) ? culturalConstraints : []).map((c) => String(c).toLowerCase());
+  if (constraintsLower.some((c) => c.includes('modest') || c.includes('covered'))) {
+    if (length === 'cropped' || subcat === 'shorts') score -= 40;
+  }
+
+  // 5. Wear Frequency & Fatigue
   if (item.wearCount && item.wearCount > 3) {
     score -= Math.min(15, item.wearCount * 2);
   }
@@ -84,7 +131,7 @@ function scoreGarmentForContext(item, context = {}) {
     if (daysSinceWorn < 4) score -= 20; // Don't repeat what was worn in last 4 days
   }
 
-  // 5. Feedback Loop Weights
+  // 6. Feedback Loop Weights
   if (feedbackWeights[cat]) score += feedbackWeights[cat];
   if (feedbackWeights[subcat]) score += feedbackWeights[subcat];
   if (feedbackWeights[fabric]) score += feedbackWeights[fabric];
@@ -122,7 +169,7 @@ function compileFeedbackWeights(feedbackList = []) {
  * and user wardrobe inventory.
  */
 function generateCuratedLooksWithRules(allItems = [], options = {}) {
-  const { occasion = 'Casual', weather = {}, userProfile = {} } = options;
+  const { occasion = 'Casual', style = '', prompt = '', weather = {}, userProfile = {} } = options;
 
   const tops = allItems.filter((i) => i.category === 'top');
   const bottoms = allItems.filter((i) => i.category === 'bottom');
@@ -140,7 +187,16 @@ function generateCuratedLooksWithRules(allItems = [], options = {}) {
   else if (occLower.includes('beach') || occLower.includes('workout') || occLower.includes('lounge')) formalityTarget = 2;
 
   const feedbackWeights = compileFeedbackWeights(userProfile.outfitFeedback || []);
-  const context = { weather, formalityTarget, feedbackWeights, fitPreference: userProfile.fitPreference || 'regular' };
+  const context = {
+    weather,
+    formalityTarget,
+    feedbackWeights,
+    fitPreference: userProfile.fitPreference || 'regular',
+    styleAesthetic: style || (userProfile.stylePreferences?.[0] || ''),
+    stylePreferences: userProfile.stylePreferences || [],
+    culturalConstraints: userProfile.culturalConstraints || [],
+    prompt,
+  };
 
   // Score and sort slots
   const sortedTops = [...tops].sort((a, b) => scoreGarmentForContext(b, context) - scoreGarmentForContext(a, context));
@@ -151,18 +207,19 @@ function generateCuratedLooksWithRules(allItems = [], options = {}) {
 
   const temp = weather.feelsLike ?? weather.temp ?? 22;
   const isCold = temp < 18;
+  const styleLabel = style || 'Curated';
 
   const lookArchetypes = [
     {
-      namePrefix: formalityTarget >= 7 ? 'The Architectural Executive' : isCold ? 'Cozy Tailored Layer' : 'Refined Minimalist Stride',
+      namePrefix: formalityTarget >= 7 ? `The Architectural Executive` : isCold ? `Cozy Tailored ${styleLabel} Layer` : `Refined ${styleLabel} Stride`,
       harmony: '60% tonal base with a 30% structural anchor and 10% refined metallic or leather accent.',
-      why: `Anchors the silhouette with clean vertical lines suited for ${occasion}. Balanced proportions give intentionality without appearing overly styled.`,
+      why: `Anchors the silhouette with clean vertical lines suited for ${occasion}${style ? ` in a ${style} aesthetic` : ''}. Balanced proportions give intentionality without appearing overly styled.`,
       weatherReason: isCold
         ? `Thermal comfort calibrated for ${temp}°C utilizing layered insulation that can be unbuttoned indoors.`
         : `Breathable composition optimized for ${temp}°C ensuring natural airflow throughout the day.`,
     },
     {
-      namePrefix: formalityTarget >= 7 ? 'Sleek Modern Sophistication' : 'Effortless Contemporary Ease',
+      namePrefix: formalityTarget >= 7 ? 'Sleek Modern Sophistication' : `Effortless ${styleLabel} Ease`,
       harmony: 'Analogous cool-toned palette creating an elongating, cohesive runway profile.',
       why: 'Juxtaposes relaxed fabric drape with structured footwear for a polished contemporary balance.',
       weatherReason: `Fabric weight directly accommodates ${temp}°C conditions and ambient humidity.`,
@@ -177,8 +234,10 @@ function generateCuratedLooksWithRules(allItems = [], options = {}) {
 
   return lookArchetypes.map((arch, idx) => {
     const top = sortedTops[idx % Math.max(1, sortedTops.length)] || null;
-    const bottom = sortedBottoms[(idx + 1) % Math.max(1, sortedBottoms.length)] || sortedBottoms[0] || null;
-    const layer = (isCold || formalityTarget >= 7) && sortedLayers.length > 0 ? sortedLayers[idx % sortedLayers.length] : null;
+    const bottom = sortedBottoms[idx % Math.max(1, sortedBottoms.length)] || sortedBottoms[0] || null;
+    const layer = (isCold || formalityTarget >= 7 || weather.isRainy || idx === 2) && sortedLayers.length > 0
+      ? sortedLayers[idx % sortedLayers.length]
+      : null;
     const shoe = sortedShoes[idx % Math.max(1, sortedShoes.length)] || sortedShoes[0] || null;
     const accessory = sortedAccessories[idx % Math.max(1, sortedAccessories.length)] || null;
 

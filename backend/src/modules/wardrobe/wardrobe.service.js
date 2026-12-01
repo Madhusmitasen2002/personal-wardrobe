@@ -3,6 +3,7 @@ const cloudinary = require('../../config/cloudinary');
 const streamifier = require('streamifier');
 const ApiError = require('../../utils/ApiError');
 const { analyzeGarmentImage } = require('../../services/geminiVision.service');
+const { invalidateUserStylistCache } = require('../outfit/stylist.service');
 
 const upload = (userId, file, body) => {
   return new Promise((resolve, reject) => {
@@ -64,6 +65,7 @@ const upload = (userId, file, body) => {
           };
 
           const item = await repository.createItem(itemData);
+          invalidateUserStylistCache(userId);
           resolve(item);
         } catch (dbErr) {
           reject(dbErr);
@@ -99,6 +101,7 @@ const updateItem = async (itemId, userId, data) => {
   if (!updatedItem) {
     throw new ApiError(404, 'Item not found');
   }
+  invalidateUserStylistCache(userId);
   return updatedItem;
 };
 
@@ -116,7 +119,9 @@ const deleteItem = async (itemId, userId) => {
     }
   }
 
-  return await repository.deleteItem(itemId, userId);
+  const deleted = await repository.deleteItem(itemId, userId);
+  invalidateUserStylistCache(userId);
+  return deleted;
 };
 
 module.exports = {

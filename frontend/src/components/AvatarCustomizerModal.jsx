@@ -83,9 +83,7 @@ export default function AvatarCustomizerModal({ isOpen, onClose, currentAvatar, 
         // Upload photo to backend
         const formData = new FormData();
         formData.append('photo', photoFile);
-        const res = await api.post('/auth/avatar/photo', formData, {
-          headers: { 'Content-Type': 'multipart/form-data' },
-        });
+        const res = await api.post('/auth/avatar/photo', formData);
         if (onAvatarUpdated) onAvatarUpdated(res.data.data.avatar);
       } else {
         // Update preset settings
@@ -262,6 +260,15 @@ export default function AvatarCustomizerModal({ isOpen, onClose, currentAvatar, 
                     style={{ display: 'none' }}
                   />
                 </div>
+
+                <label style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 12, fontSize: '0.82rem', color: 'var(--text-secondary)', cursor: 'pointer' }}>
+                  <input
+                    type="checkbox"
+                    checked={autoCutout}
+                    onChange={(e) => setAutoCutout(e.target.checked)}
+                  />
+                  Auto-remove photo background
+                </label>
 
                 {processingPhoto && (
                   <div style={{ marginTop: 12, display: 'flex', alignItems: 'center', gap: 8, color: 'var(--accent-end)', fontSize: '0.85rem' }}>

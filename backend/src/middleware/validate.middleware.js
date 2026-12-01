@@ -8,10 +8,12 @@ const validate=(schema)=>{
 
    if(!result.success){
 
+      const issues = result.error.issues || result.error.errors || [];
       return res.status(400)
       .json({
          success:false,
-         errors:result.error.errors
+         message: issues[0]?.message || 'Validation failed',
+         errors: issues
       });
 
    }

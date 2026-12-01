@@ -1,52 +1,78 @@
-#  Personal Wardrobe & Outfit Planner
+# Personal Wardrobe & AI Outfit Planner
 
-A clean, easy-to-use digital closet that helps you organize the clothes you own and puts together outfit ideas based on the daily weather.
+A full-stack digital closet and AI styling studio that organizes your wardrobe with automatic background removal, catalogs garment attributes, and curates weather-, style-, and occasion-aware outfits.
 
 ---
 
-##  Live Website
+## Live Deployment
 
 - **Website:** [personal-wardrobe-fawn.vercel.app](https://personal-wardrobe-fawn.vercel.app)
 - **API Server:** [personal-wardrobe.onrender.com](https://personal-wardrobe.onrender.com)
 
 ---
 
-##  What It Does
+## Key Features
 
-1. **Digital Closet:** Upload photos of your clothes. The app automatically cuts out the background so your closet looks clean and organized.
-2. **Category & Tagging:** Sort items by tops, bottoms, shoes, jackets, and accessories by season and color.
-3. **Weather-Based Outfits:** Shows local temperature and suggests what to wear (e.g. layers for chilly mornings, light fabrics for hot days).
-4. **Mix & Match Studio:** Pick and pair items together to see how an outfit looks before you put it on.
-5. **Secure Accounts:** Sign up and log in securely so your wardrobe is private to you.
-
----
-
-##  Tech Stack
-
-- **Frontend:** React, Tailwind CSS, Vite
-- **Backend:** Node.js, Express
-- **Database:** MongoDB Atlas
-- **Image Storage:** Cloudinary
-- **Hosting:** Vercel (Frontend), Render (Backend)
+1. **Digital Closet & Background Removal:** Upload garment photos with client-side AI background cutout (`@imgly/background-removal` + canvas fallback) and Cloudinary image storage.
+2. **Smart Garment Auto-Tagging:** Analyzes uploaded garments for category (`top`, `bottom`, `layer`, `shoe`, `accessory`), subcategory, fabric, color hex/temperature, season, and formality using Gemini Vision (with a resilient heuristic fallback when no API key is configured).
+3. **AI Outfit Stylist (Weather + Style + Occasion):** Integrates live Open-Meteo weather (temperature, feels-like, rain, humidity, UV, wind), selected style aesthetic, occasion formality, and user feedback history. Validates Gemini JSON output with Zod and falls back seamlessly to a deterministic fashion rules engine (`FashionRules`).
+4. **Interactive Outfit Studio:** Mix and match pieces across **Runway Mannequin**, **Virtual Try-On**, **Magazine Lookbook**, **Stylized Avatar**, **Photo Muse**, and **Stack View**, then save or share looks.
+5. **Account & Wardrobe Isolation:** JWT-authenticated accounts with bcrypt password hashing and per-user wardrobe/outfit isolation.
 
 ---
 
-##  Running Locally
+## Tech Stack
 
-### 1. Clone the project
+- **Frontend:** React 19, React Router, Vite, Tailwind CSS, Axios, `@imgly/background-removal`
+- **Backend:** Node.js, Express 5, Mongoose, Zod, Multer, JWT (`jsonwebtoken`), `bcryptjs`, Helmet, CORS
+- **Database & Media:** MongoDB (Atlas or local MongoDB fallback), Cloudinary
+- **External APIs:** Open-Meteo (free live weather & geocoding), Google Gemini API (optional for LLM styling & vision tagging)
+
+---
+
+## Running Locally
+
+### 1. Clone the repository
 ```bash
 git clone https://github.com/Madhusmitasen2002/personal-wardrobe.git
 cd personal-wardrobe
 ```
 
-### 2. Run Backend
+### 2. Configure Environment Variables
+
+Create `backend/.env` (never commit `.env` to Git):
+```env
+PORT=5000
+MONGO_URI=mongodb://127.0.0.1:27017/outfit-app
+NODE_ENV=development
+ACCESS_TOKEN_SECRET=your_access_secret
+ACCESS_TOKEN_EXPIRES_IN=15m
+REFRESH_TOKEN_SECRET=your_refresh_secret
+REFRESH_TOKEN_EXPIRES_IN=7d
+COOKIE_SECRET=your_cookie_secret
+BCRYPT_SALT_ROUNDS=12
+CLIENT_URL=http://localhost:5173
+CLOUDINARY_CLOUD_NAME=your_cloudinary_name
+CLOUDINARY_API_KEY=your_cloudinary_key
+CLOUDINARY_API_SECRET=your_cloudinary_secret
+GEMINI_API_KEY=
+GEMINI_MODEL=gemini-2.5-flash
+```
+> **Note:** If `MONGO_URI` points to Atlas and fails to connect, the backend automatically falls back to `mongodb://127.0.0.1:27017/outfit-app`. If `GEMINI_API_KEY` is blank, the AI Stylist and garment analyzer automatically use the built-in `FashionRules` engine and heuristic tagger.
+
+Create `frontend/.env`:
+```env
+VITE_API_URL=http://localhost:5000
+```
+
+### 3. Install & Run Backend
 ```bash
 cd backend
 npm install
 npm run dev
 ```
 
-### 3. Run Frontend (in a second terminal)
+### 4. Install & Run Frontend (in a second terminal)
 ```bash
 cd frontend
 npm install
@@ -57,5 +83,21 @@ Open `http://localhost:5173` in your browser.
 
 ---
 
+## Tests & Quality Checks
+
+```bash
+# Backend unit tests (FashionRules, Zod schema validation, feedback & capsule logic)
+cd backend
+npm test
+
+# Frontend lint & production build
+cd frontend
+npm run lint
+npm run build
+```
+
+---
+
 ## Author
-**Madhushmita Sen** — [GitHub Profile](https://github.com/Madhusmitasen2002)
+
+**Madhusmita Sen** — [GitHub Profile](https://github.com/Madhusmitasen2002)

@@ -48,16 +48,73 @@ export default function AvatarPrototypeShowcase({
     if (aiCooldown > 0 || aiGenerating) return;
 
     setAiGenerating(true);
-    // Simulate high-fidelity AI diffusion generation pipeline (cached & rate limited)
     setTimeout(() => {
-      // High-fashion photo generation result
-      setAiGeneratedImage(
-        'https://images.unsplash.com/photo-1515886657613-9f3515b0c78f?auto=format&fit=crop&w=700&q=80'
-      );
+      // Render an authentic composite lookbook card from the user's selected pieces
+      const canvas = document.createElement('canvas');
+      canvas.width = 560;
+      canvas.height = 720;
+      const ctx = canvas.getContext('2d');
+
+      const bgGrad = ctx.createLinearGradient(0, 0, 560, 720);
+      if (lighting === 'golden') {
+        bgGrad.addColorStop(0, '#2b1d14');
+        bgGrad.addColorStop(1, '#120d0a');
+      } else if (lighting === 'editorial') {
+        bgGrad.addColorStop(0, '#18181b');
+        bgGrad.addColorStop(1, '#09090b');
+      } else {
+        bgGrad.addColorStop(0, '#1e1b4b');
+        bgGrad.addColorStop(1, '#0f172a');
+      }
+      ctx.fillStyle = bgGrad;
+      ctx.fillRect(0, 0, 560, 720);
+
+      // Header
+      ctx.fillStyle = '#e2e8f0';
+      ctx.font = 'bold 22px system-ui, sans-serif';
+      ctx.fillText('CURATED LOOKBOOK COMPOSITE', 36, 52);
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = '14px system-ui, sans-serif';
+      ctx.fillText(`Lighting: ${lighting.toUpperCase()}  ·  Shoulders ${shoulders} / Waist ${waist} / Hips ${hips}`, 36, 78);
+
+      // Draw color palette & piece breakdown cards
+      const pieces = [
+        { label: 'OUTER LAYER', item: layer, fallback: '#475569' },
+        { label: 'INNER TOP', item: top, fallback: '#64748b' },
+        { label: 'BOTTOM', item: bottom, fallback: '#334155' },
+        { label: 'FOOTWEAR', item: shoe, fallback: '#1e293b' },
+        { label: 'ACCESSORY', item: accessory, fallback: '#7c3aed' },
+      ];
+
+      pieces.forEach((p, index) => {
+        const y = 115 + index * 112;
+        ctx.fillStyle = 'rgba(255,255,255,0.06)';
+        ctx.fillRect(36, y, 488, 92);
+
+        // Color swatch
+        ctx.fillStyle = p.item?.color?.hex || p.fallback;
+        ctx.fillRect(54, y + 18, 56, 56);
+
+        ctx.fillStyle = '#a78bfa';
+        ctx.font = 'bold 12px system-ui, sans-serif';
+        ctx.fillText(p.label, 128, y + 34);
+
+        ctx.fillStyle = '#f8fafc';
+        ctx.font = '600 18px system-ui, sans-serif';
+        ctx.fillText(p.item?.name || 'Not selected', 128, y + 60);
+
+        if (p.item?.fabric) {
+          ctx.fillStyle = '#94a3b8';
+          ctx.font = '13px system-ui, sans-serif';
+          ctx.fillText(`${p.item.fabric} · Formality ${p.item.formality || 5}/10`, 128, y + 80);
+        }
+      });
+
+      setAiGeneratedImage(canvas.toDataURL('image/png'));
       setAiGenerating(false);
 
-      // 30-second rate-limit cooldown
-      setAiCooldown(30);
+      // 15-second cooldown
+      setAiCooldown(15);
       const timer = setInterval(() => {
         setAiCooldown((prev) => {
           if (prev <= 1) {
@@ -67,7 +124,7 @@ export default function AvatarPrototypeShowcase({
           return prev - 1;
         });
       }, 1000);
-    }, 2200);
+    }, 500);
   };
 
   return (

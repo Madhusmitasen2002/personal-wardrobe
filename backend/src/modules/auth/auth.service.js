@@ -33,13 +33,16 @@ const register=async(data)=>{
    env.bcryptSaltRounds
  );
 
- const user=
+ const userDoc=
  await repository.createUser({
 
    ...data,
    password:hashedPassword
 
  });
+
+ const user = userDoc.toObject();
+ delete user.password;
 
  const accessToken=
  generateAccessToken({
@@ -104,9 +107,12 @@ const login=async(data)=>{
 
     });
 
+    const safeUser = user.toObject();
+    delete safeUser.password;
+
     return{
 
-        user,
+        user: safeUser,
 
         accessToken,
 

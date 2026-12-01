@@ -137,9 +137,7 @@ export default function UploadPage() {
       formData.append('image', file);
       formData.append('hintName', hintName || '');
 
-      const res = await api.post('/wardrobe/analyze', formData, {
-        headers: { 'Content-Type': 'multipart/form-data' },
-      });
+      const res = await api.post('/wardrobe/analyze', formData);
 
       const data = res.data.data;
       if (data) {
@@ -259,9 +257,7 @@ export default function UploadPage() {
         })
       );
 
-      await api.post('/wardrobe/upload', formData, {
-        headers: { 'Content-Type': 'multipart/form-data' },
-      });
+      await api.post('/wardrobe/upload', formData);
 
       setSuccess(true);
     } catch (err) {

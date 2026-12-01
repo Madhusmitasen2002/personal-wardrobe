@@ -1,7 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import api from '../api/axios';
-import LoadingSpinner from '../components/LoadingSpinner';
 import AiStylistModal from '../components/AiStylistModal';
 import './WardrobePage.css';
 
@@ -9,7 +8,9 @@ const CATEGORIES = [
   { key: 'all', label: 'All' },
   { key: 'top', label: 'Tops' },
   { key: 'bottom', label: 'Bottoms' },
+  { key: 'layer', label: 'Layers' },
   { key: 'shoe', label: 'Shoes' },
+  { key: 'accessory', label: 'Accessories' },
 ];
 
 export default function WardrobePage() {
@@ -43,8 +44,22 @@ export default function WardrobePage() {
   }, []);
 
   useEffect(() => {
-    fetchItems();
-  }, [fetchItems]);
+    let cancelled = false;
+    api
+      .get('/wardrobe')
+      .then((res) => {
+        if (!cancelled) setItems(res.data.data || []);
+      })
+      .catch((err) => {
+        if (!cancelled) setError(err.response?.data?.message || 'Failed to load wardrobe');
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const openItemModal = (item) => {
     setSelectedItem(item);
@@ -331,7 +346,9 @@ export default function WardrobePage() {
                     >
                       <option value="top">Top</option>
                       <option value="bottom">Bottom</option>
+                      <option value="layer">Layer / Jacket</option>
                       <option value="shoe">Shoe</option>
+                      <option value="accessory">Accessory</option>
                     </select>
                   </div>
 
@@ -363,7 +380,13 @@ export default function WardrobePage() {
         isOpen={isStylistOpen}
         onClose={() => setIsStylistOpen(false)}
         onApplyOutfit={(look) => {
-          navigate(`/studio?item=${look.top?._id || look.bottom?._id || look.shoe?._id}`);
+          const params = new URLSearchParams();
+          if (look.top?._id) params.set('top', look.top._id);
+          if (look.bottom?._id) params.set('bottom', look.bottom._id);
+          if (look.layer?._id) params.set('layer', look.layer._id);
+          if (look.shoe?._id) params.set('shoe', look.shoe._id);
+          if (look.accessories?.[0]?._id) params.set('accessory', look.accessories[0]._id);
+          navigate(`/studio?${params.toString()}`);
         }}
       />
     </div>

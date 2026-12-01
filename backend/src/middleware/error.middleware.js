@@ -1,26 +1,25 @@
-const errorMiddleware=(
-   err,
-   req,
-   res,
-   next
-)=>{
+const errorMiddleware = (err, req, res, next) => {
+  if (res.headersSent) {
+    return next(err);
+  }
 
- const statusCode=
-      err.statusCode || 500;
+  let statusCode = err.statusCode || 500;
+  let message = err.message || 'Internal server error';
 
- return res
- .status(statusCode)
- .json({
+  if (err.name === 'MulterError') {
+    statusCode = 400;
+    if (err.code === 'LIMIT_FILE_SIZE') {
+      message = 'Uploaded file exceeds the 15MB size limit';
+    }
+  } else if (err.name === 'CastError') {
+    statusCode = 400;
+    message = 'Invalid resource identifier';
+  }
 
-    success:false,
-
-    message:
-      err.message ||
-      'Internal server error'
-
- });
-
+  return res.status(statusCode).json({
+    success: false,
+    message,
+  });
 };
 
-module.exports=
-errorMiddleware;
+module.exports = errorMiddleware;

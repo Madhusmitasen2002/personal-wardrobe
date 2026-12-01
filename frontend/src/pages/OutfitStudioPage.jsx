@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import api from '../api/axios';
 import LoadingSpinner from '../components/LoadingSpinner';
@@ -59,61 +59,71 @@ export default function OutfitStudioPage() {
 
 
   // Fetch items, outfits, and user avatar profile
-  const fetchData = useCallback(async () => {
-    setLoading(true);
-    setError('');
-    try {
-      const [wardrobeRes, outfitsRes, userRes] = await Promise.all([
-        api.get('/wardrobe'),
-        api.get('/outfits').catch(() => ({ data: { data: [] } })),
-        api.get('/auth/me').catch(() => ({ data: { data: null } })),
-      ]);
+  useEffect(() => {
+    let cancelled = false;
 
-      const wardrobeItems = wardrobeRes.data.data || [];
-      setItems(wardrobeItems);
-      setSavedOutfits(outfitsRes.data.data || []);
+    async function loadStudio() {
+      try {
+        const [wardrobeRes, outfitsRes, userRes] = await Promise.all([
+          api.get('/wardrobe'),
+          api.get('/outfits').catch(() => ({ data: { data: [] } })),
+          api.get('/auth/me').catch(() => ({ data: { data: null } })),
+        ]);
 
-      if (userRes.data?.data?.avatar) {
-        setUserAvatar(userRes.data.data.avatar);
-      }
+        if (cancelled) return;
 
-      // If preselected item passed in query params (e.g. ?item=id)
-      const queryItemId = searchParams.get('item');
-      if (queryItemId) {
-        const found = wardrobeItems.find((i) => i._id === queryItemId);
-        if (found) {
-          if (found.category === 'top') {
-            const idx = wardrobeItems.filter((i) => i.category === 'top').findIndex((i) => i._id === queryItemId);
-            if (idx !== -1) setTopIndex(idx);
-          } else if (found.category === 'bottom') {
-            const idx = wardrobeItems.filter((i) => i.category === 'bottom').findIndex((i) => i._id === queryItemId);
-            if (idx !== -1) setBottomIndex(idx);
-          } else if (found.category === 'layer') {
-            const idx = wardrobeItems.filter((i) => i.category === 'layer').findIndex((i) => i._id === queryItemId);
-            if (idx !== -1) setLayerIndex(idx);
-          } else if (found.category === 'shoe') {
-            const idx = wardrobeItems.filter((i) => i.category === 'shoe').findIndex((i) => i._id === queryItemId);
-            if (idx !== -1) setShoeIndex(idx);
+        const wardrobeItems = wardrobeRes.data.data || [];
+        setItems(wardrobeItems);
+        setSavedOutfits(outfitsRes.data.data || []);
+
+        if (userRes.data?.data?.avatar) {
+          setUserAvatar(userRes.data.data.avatar);
+        }
+
+        const selectById = (cat, id, setter) => {
+          if (!id) return;
+          const idx = wardrobeItems.filter((i) => i.category === cat).findIndex((i) => i._id === id);
+          if (idx !== -1) setter(idx);
+        };
+
+        // Preselect full outfit if passed from AI Stylist (?top=...&bottom=...&layer=...&shoe=...&accessory=...)
+        selectById('top', searchParams.get('top'), setTopIndex);
+        selectById('bottom', searchParams.get('bottom'), setBottomIndex);
+        selectById('layer', searchParams.get('layer'), setLayerIndex);
+        selectById('shoe', searchParams.get('shoe'), setShoeIndex);
+        selectById('accessory', searchParams.get('accessory'), setAccessoryIndex);
+
+        // If single preselected item passed in query params (e.g. ?item=id)
+        const queryItemId = searchParams.get('item');
+        if (queryItemId) {
+          const found = wardrobeItems.find((i) => i._id === queryItemId);
+          if (found) {
+            if (found.category === 'top') selectById('top', queryItemId, setTopIndex);
+            else if (found.category === 'bottom') selectById('bottom', queryItemId, setBottomIndex);
+            else if (found.category === 'layer') selectById('layer', queryItemId, setLayerIndex);
+            else if (found.category === 'shoe') selectById('shoe', queryItemId, setShoeIndex);
+            else if (found.category === 'accessory') selectById('accessory', queryItemId, setAccessoryIndex);
           }
         }
-      }
 
-      // Check if instructed to auto-open AI Stylist or Prototype modal
-      if (searchParams.get('openStylist') === 'true') {
-        setIsStylistOpen(true);
-      } else if (searchParams.get('openProto') === 'true') {
-        setIsProtoOpen(true);
+        // Check if instructed to auto-open AI Stylist or Prototype modal
+        if (searchParams.get('openStylist') === 'true') {
+          setIsStylistOpen(true);
+        } else if (searchParams.get('openProto') === 'true') {
+          setIsProtoOpen(true);
+        }
+      } catch (err) {
+        if (!cancelled) setError(err.response?.data?.message || 'Failed to load studio data');
+      } finally {
+        if (!cancelled) setLoading(false);
       }
-    } catch (err) {
-      setError(err.response?.data?.message || 'Failed to load studio data');
-    } finally {
-      setLoading(false);
     }
-  }, [searchParams]);
 
-  useEffect(() => {
-    fetchData();
-  }, [fetchData]);
+    loadStudio();
+    return () => {
+      cancelled = true;
+    };
+  }, [searchParams]);
 
   // Shuffle / Surprise Me
   const handleShuffle = () => {
@@ -196,9 +206,18 @@ export default function OutfitStudioPage() {
       const idx = bottoms.findIndex((b) => b._id === outfit.bottom._id || b._id === outfit.bottom);
       if (idx !== -1) setBottomIndex(idx);
     }
+    if (outfit.layer) {
+      const idx = layers.findIndex((l) => l._id === outfit.layer._id || l._id === outfit.layer);
+      if (idx !== -1) setLayerIndex(idx);
+    }
     if (outfit.shoe) {
       const idx = shoes.findIndex((s) => s._id === outfit.shoe._id || s._id === outfit.shoe);
       if (idx !== -1) setShoeIndex(idx);
+    }
+    if (outfit.accessories && outfit.accessories[0]) {
+      const accId = outfit.accessories[0]._id || outfit.accessories[0];
+      const idx = accessories.findIndex((a) => a._id === accId);
+      if (idx !== -1) setAccessoryIndex(idx);
     }
   };
 
@@ -249,7 +268,7 @@ export default function OutfitStudioPage() {
           url: window.location.href,
         });
         return;
-      } catch (e) {
+      } catch {
         // Fallback to clipboard if cancelled or rejected
       }
     }
@@ -258,7 +277,7 @@ export default function OutfitStudioPage() {
       await navigator.clipboard.writeText(summary);
       setSaveSuccessMsg('📋 Look copied to clipboard! Ready to share.');
       setTimeout(() => setSaveSuccessMsg(''), 4000);
-    } catch (err) {
+    } catch {
       alert('Could not copy to clipboard');
     }
   };
@@ -614,6 +633,49 @@ export default function OutfitStudioPage() {
                       onClick={() => cycleItem('bottom', 1)}
                       disabled={bottoms.length <= 1}
                       aria-label="Next Bottom"
+                    >
+                      ▶
+                    </button>
+                  </div>
+                </div>
+
+                {/* LAYER SLOT */}
+                <div className={`studio-slot ${currentLayer ? 'studio-slot--filled' : ''}`}>
+                  <div className="studio-slot__header">
+                    <span className="studio-slot__label">
+                      <span>🧥</span> Outer Layer
+                    </span>
+                    <span className="studio-slot__counter">
+                      {layers.length > 0 ? `${layerIndex + 1} of ${layers.length}` : '0 available'}
+                    </span>
+                  </div>
+                  <div className="studio-slot__body">
+                    <button
+                      className="studio-slot__nav"
+                      onClick={() => cycleItem('layer', -1)}
+                      disabled={layers.length <= 1}
+                      aria-label="Previous Layer"
+                    >
+                      ◀
+                    </button>
+                    <div className="studio-slot__preview">
+                      {currentLayer ? (
+                        <>
+                          <img src={currentLayer.imageUrl} alt={currentLayer.name} className="studio-slot__img" />
+                          <div className="studio-slot__item-title">{currentLayer.name}</div>
+                        </>
+                      ) : (
+                        <div className="studio-slot__empty">
+                          <span className="studio-slot__empty-icon">🧥</span>
+                          <span>No outer layers uploaded yet</span>
+                        </div>
+                      )}
+                    </div>
+                    <button
+                      className="studio-slot__nav"
+                      onClick={() => cycleItem('layer', 1)}
+                      disabled={layers.length <= 1}
+                      aria-label="Next Layer"
                     >
                       ▶
                     </button>

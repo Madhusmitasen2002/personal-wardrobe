@@ -1,5 +1,3 @@
-import React from 'react';
-
 /**
  * Snapchat / Bitmoji-style Vector Avatar
  * Renders an expressive 2.5D stylized character who dynamically wears
@@ -16,7 +14,6 @@ export default function SnapchatAvatar({
   const skin = avatarSettings?.skinTone || '#f3c7a2';
   const hair = avatarSettings?.hairColor || '#2c1b18';
   const hairStyle = avatarSettings?.hairStyle || 'long';
-  const gender = avatarSettings?.gender || 'female';
 
   // Shadow tint of skin for 2.5D depth
   const skinShadow = adjustBrightness(skin, -25);

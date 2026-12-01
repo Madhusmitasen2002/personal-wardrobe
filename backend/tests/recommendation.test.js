@@ -182,4 +182,47 @@ describe('Fashion AI Stylist & Recommendation Logic Tests', () => {
     assert.ok(firstLook.colorPalette.length >= 2, 'Look must have a defined color palette');
     assert.ok(firstLook.alternatives.length === 2, 'Look must provide 2 weather/formality alternatives');
   });
+
+  test('Style & Cultural Constraints: Streetwear boosts sneakers/hoodies and modesty constraint penalizes shorts', () => {
+    const hoodie = {
+      _id: 'hood1',
+      name: 'Oversized Fleece Hoodie',
+      category: 'top',
+      subcategory: 'hoodie',
+      fabric: 'cotton',
+      formality: 3,
+      tags: ['streetwear', 'relaxed'],
+    };
+    const shorts = {
+      _id: 'short1',
+      name: 'Tailored Shorts',
+      category: 'bottom',
+      subcategory: 'shorts',
+      length: 'cropped',
+      fabric: 'cotton',
+      formality: 3,
+    };
+
+    const streetwearScore = scoreGarmentForContext(hoodie, {
+      weather: { temp: 20 },
+      formalityTarget: 4,
+      styleAesthetic: 'Streetwear',
+    });
+    const classicScore = scoreGarmentForContext(hoodie, {
+      weather: { temp: 20 },
+      formalityTarget: 4,
+      styleAesthetic: 'Classic / Quiet Luxury',
+    });
+    assert.ok(streetwearScore > classicScore, 'Streetwear aesthetic should score hoodie higher');
+
+    const modestShortsScore = scoreGarmentForContext(shorts, {
+      weather: { temp: 26 },
+      culturalConstraints: ['modest'],
+    });
+    const normalShortsScore = scoreGarmentForContext(shorts, {
+      weather: { temp: 26 },
+      culturalConstraints: [],
+    });
+    assert.ok(modestShortsScore < normalShortsScore, 'Modesty constraint should penalize shorts');
+  });
 });

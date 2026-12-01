@@ -18,19 +18,10 @@ export default function VirtualAvatarCanvas({
   const hasPhotoAvatar = Boolean(avatar?.type === 'photo' && avatar?.photoUrl);
   const [showProtoModal, setShowProtoModal] = useState(false);
 
-  // Initialize displayMode: if user has a personal photo avatar, start in 'photo' mode; otherwise 'tryon'
-  const [displayMode, setDisplayMode] = useState(() => {
-    if (avatar?.type === 'photo' && avatar?.photoUrl) return 'photo';
-    return 'nextgen';
-  });
-
-
-  // Automatically switch to 'photo' mode when a photo avatar is detected or updated
-  useEffect(() => {
-    if (avatar?.type === 'photo' && avatar?.photoUrl) {
-      setDisplayMode('photo');
-    }
-  }, [avatar?.type, avatar?.photoUrl]);
+  // Initialize displayMode: if user has a personal photo avatar, start in 'photo' mode; otherwise 'nextgen'
+  const [selectedDisplayMode, setSelectedDisplayMode] = useState(null);
+  const displayMode = selectedDisplayMode || (hasPhotoAvatar ? 'photo' : 'nextgen');
+  const setDisplayMode = (mode) => setSelectedDisplayMode(mode);
 
   // Garment visual states (cuts and sampled colors for avatar mode)
   const [topStyle, setTopStyle] = useState({ type: 'tshirt', color: '#3b82f6' });

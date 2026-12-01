@@ -15,10 +15,7 @@ export default function Navbar() {
     return () => window.removeEventListener('scroll', onScroll);
   }, []);
 
-  // Close mobile menu on route change
-  useEffect(() => {
-    setMobileOpen(false);
-  }, [location.pathname]);
+  const closeMobileMenu = () => setMobileOpen(false);
 
   const isActive = (path) => location.pathname === path;
 
@@ -100,25 +97,28 @@ export default function Navbar() {
 
       {/* Mobile drawer */}
       <div className={`navbar__mobile ${mobileOpen ? 'navbar__mobile--open' : ''}`}>
-        <Link to="/" className={`navbar__mobile-link ${isActive('/') ? 'navbar__mobile-link--active' : ''}`}>
+        <Link to="/" onClick={closeMobileMenu} className={`navbar__mobile-link ${isActive('/') ? 'navbar__mobile-link--active' : ''}`}>
           Home
         </Link>
         {isAuthenticated ? (
           <>
             <Link
               to="/wardrobe"
+              onClick={closeMobileMenu}
               className={`navbar__mobile-link ${isActive('/wardrobe') ? 'navbar__mobile-link--active' : ''}`}
             >
               Wardrobe
             </Link>
             <Link
               to="/studio"
+              onClick={closeMobileMenu}
               className={`navbar__mobile-link ${isActive('/studio') || isActive('/outfits') ? 'navbar__mobile-link--active' : ''}`}
             >
               Outfit Studio
             </Link>
             <Link
               to="/upload"
+              onClick={closeMobileMenu}
               className={`navbar__mobile-link ${isActive('/upload') ? 'navbar__mobile-link--active' : ''}`}
             >
               Upload
@@ -130,14 +130,14 @@ export default function Navbar() {
               </div>
               <span>{user?.displayName}</span>
             </div>
-            <button onClick={logout} className="navbar__mobile-link navbar__mobile-logout">
+            <button onClick={() => { closeMobileMenu(); logout(); }} className="navbar__mobile-link navbar__mobile-logout">
               Logout
             </button>
           </>
         ) : (
           <>
-            <Link to="/login" className="navbar__mobile-link">Sign In</Link>
-            <Link to="/register" className="navbar__mobile-link navbar__mobile-link--cta">
+            <Link to="/login" onClick={closeMobileMenu} className="navbar__mobile-link">Sign In</Link>
+            <Link to="/register" onClick={closeMobileMenu} className="navbar__mobile-link navbar__mobile-link--cta">
               Get Started
             </Link>
           </>

@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import api from '../api/axios';
 import LoadingSpinner from './LoadingSpinner';
 import './AiStylistModal.css';
@@ -12,8 +12,18 @@ const OCCASIONS = [
   { label: 'Evening Event', key: 'Gallery Opening', prompt: 'Refined modern look for an evening gathering or event' },
 ];
 
+const STYLES = [
+  'Minimalist',
+  'Smart Casual',
+  'Classic / Quiet Luxury',
+  'Streetwear',
+  'Relaxed / Boho',
+  'Athleisure',
+];
+
 export default function AiStylistModal({ isOpen, onClose, onApplyOutfit, onSaveOutfit }) {
   const [selectedOccasion, setSelectedOccasion] = useState(OCCASIONS[0]);
+  const [selectedStyle, setSelectedStyle] = useState(STYLES[0]);
   const [customPrompt, setCustomPrompt] = useState(OCCASIONS[0].prompt);
   const [city, setCity] = useState('Tinsukia');
   const [weather, setWeather] = useState(null);
@@ -28,14 +38,7 @@ export default function AiStylistModal({ isOpen, onClose, onApplyOutfit, onSaveO
   const [savedStatus, setSavedStatus] = useState({});
   const [feedbackStatus, setFeedbackStatus] = useState({});
 
-  // Fetch initial live weather on modal open
-  useEffect(() => {
-    if (isOpen) {
-      fetchWeather(city);
-    }
-  }, [isOpen]);
-
-  const fetchWeather = async (cityName) => {
+  const fetchWeather = useCallback(async (cityName) => {
     setLoadingWeather(true);
     try {
       const res = await api.get(`/weather?city=${encodeURIComponent(cityName)}`);
@@ -45,7 +48,25 @@ export default function AiStylistModal({ isOpen, onClose, onApplyOutfit, onSaveO
     } finally {
       setLoadingWeather(false);
     }
-  };
+  }, []);
+
+  // Fetch initial live weather on modal open
+  useEffect(() => {
+    if (!isOpen) return;
+    let cancelled = false;
+    api
+      .get(`/weather?city=${encodeURIComponent(city)}`)
+      .then((res) => {
+        if (!cancelled) setWeather(res.data.data);
+      })
+      .catch((err) => {
+        console.warn('Weather fetch error:', err);
+      });
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen]);
 
   if (!isOpen) return null;
 
@@ -65,6 +86,7 @@ export default function AiStylistModal({ isOpen, onClose, onApplyOutfit, onSaveO
       const res = await api.post('/outfits/ai-stylist', {
         prompt: customPrompt,
         occasion: selectedOccasion.key,
+        style: selectedStyle,
         city: city || 'New York',
       });
 
@@ -206,6 +228,20 @@ export default function AiStylistModal({ isOpen, onClose, onApplyOutfit, onSaveO
                 onClick={() => handleSelectOccasion(occ)}
               >
                 {occ.label}
+              </button>
+            ))}
+          </div>
+
+          <span className="stylist-modal__section-label">Select Style Aesthetic</span>
+          <div className="stylist-occasions">
+            {STYLES.map((st) => (
+              <button
+                key={st}
+                type="button"
+                className={`stylist-chip ${selectedStyle === st ? 'stylist-chip--active' : ''}`}
+                onClick={() => setSelectedStyle(st)}
+              >
+                {st}
               </button>
             ))}
           </div>

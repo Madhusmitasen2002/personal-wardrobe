@@ -6,6 +6,7 @@ const { refreshTokenCookieOptions } = require('../../config/cookie');
 const User = require('./auth.model');
 const cloudinary = require('../../config/cloudinary');
 const streamifier = require('streamifier');
+const { invalidateUserStylistCache } = require('../outfit/stylist.service');
 
 const register = asyncHandler(async (req, res) => {
   const result = await service.register(req.body);
@@ -71,6 +72,7 @@ const updateProfile = asyncHandler(async (req, res) => {
     { new: true }
   ).select('-password');
 
+  invalidateUserStylistCache(req.user.userId);
   return res.status(200).json(new ApiResponse(200, user, 'Profile updated successfully'));
 });
 
@@ -144,6 +146,7 @@ const recordFeedback = asyncHandler(async (req, res) => {
     { new: true }
   ).select('-password');
 
+  invalidateUserStylistCache(req.user.userId);
   return res
     .status(200)
     .json(new ApiResponse(200, user, 'Feedback logged to preference profile'));

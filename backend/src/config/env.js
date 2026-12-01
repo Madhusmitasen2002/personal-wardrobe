@@ -31,7 +31,7 @@ module.exports = {
 
   cookieSecret: process.env.COOKIE_SECRET,
 
-  bcryptSaltRounds: Number(process.env.BCRYPT_SALT_ROUNDS),
+  bcryptSaltRounds: Number(process.env.BCRYPT_SALT_ROUNDS) || 12,
 
   cloudinaryCloudName:
 process.env.CLOUDINARY_CLOUD_NAME,
