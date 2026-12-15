@@ -25,14 +25,53 @@ api.interceptors.request.use(
   (error) => Promise.reject(error)
 );
 
-// Handle 401 responses — redirect to login
+let refreshPromise = null;
+
+// Handle 401 responses — try rotating refresh token once before redirecting to login
 api.interceptors.response.use(
   (response) => response,
-  (error) => {
-    if (error.response?.status === 401) {
+  async (error) => {
+    const originalRequest = error.config;
+    const status = error.response?.status;
+    const requestUrl = originalRequest?.url || '';
+
+    const isAuthEndpoint =
+      requestUrl.includes('/auth/login') ||
+      requestUrl.includes('/auth/register') ||
+      requestUrl.includes('/auth/refresh') ||
+      requestUrl.includes('/auth/mfa/verify-login');
+
+    if (status === 401 && originalRequest && !originalRequest._retry && !isAuthEndpoint) {
+      originalRequest._retry = true;
+
+      try {
+        if (!refreshPromise) {
+          refreshPromise = api.post('/auth/refresh').finally(() => {
+            refreshPromise = null;
+          });
+        }
+
+        const refreshRes = await refreshPromise;
+        const newAccessToken = refreshRes.data?.data?.accessToken;
+
+        if (newAccessToken) {
+          localStorage.setItem('accessToken', newAccessToken);
+          originalRequest.headers.Authorization = `Bearer ${newAccessToken}`;
+          return api(originalRequest);
+        }
+      } catch {
+        // Refresh failed; fall through to logout redirect
+      }
+    }
+
+    if (
+      status === 401 &&
+      !requestUrl.includes('/auth/login') &&
+      !requestUrl.includes('/auth/register') &&
+      !requestUrl.includes('/auth/mfa/verify-login')
+    ) {
       localStorage.removeItem('accessToken');
       localStorage.removeItem('user');
-      // Only redirect if not already on auth pages
       if (
         !window.location.pathname.includes('/login') &&
         !window.location.pathname.includes('/register')
@@ -40,6 +79,7 @@ api.interceptors.response.use(
         window.location.href = '/login';
       }
     }
+
     return Promise.reject(error);
   }
 );

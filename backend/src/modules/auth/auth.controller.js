@@ -25,21 +25,48 @@ const register = asyncHandler(async (req, res) => {
 
 const login = asyncHandler(async (req, res) => {
   const result = await service.login(req.body);
+
+  if (result.mfaRequired) {
+    return res.status(200).json(
+      new ApiResponse(
+        200,
+        { mfaRequired: true, mfaToken: result.mfaToken },
+        'MFA verification required'
+      )
+    );
+  }
+
   res.cookie('refreshToken', result.refreshToken, refreshTokenCookieOptions);
   return res.status(200).json(
-    new ApiResponse(
-      200,
-      {
-        user: result.user,
-        accessToken: result.accessToken,
-      },
-      'Login successful'
-    )
+    new ApiResponse(200, { user: result.user, accessToken: result.accessToken }, 'Login successful')
+  );
+});
+const refresh = asyncHandler(async (req, res) => {
+  const { refreshToken: incomingRefreshToken } = req.cookies || {};
+  if (!incomingRefreshToken) {
+    throw new ApiError(401, 'Refresh token missing in cookies');
+  }
+
+  const { accessToken, refreshToken } = await service.refreshAccessToken(incomingRefreshToken);
+  res.cookie('refreshToken', refreshToken, refreshTokenCookieOptions);
+
+  return res.status(200).json(
+    new ApiResponse(200, { accessToken }, 'Access token refreshed successfully')
   );
 });
 
+const logout = asyncHandler(async (req, res) => {
+  await service.logout(req.user.userId);
+  const { maxAge: _maxAge, ...clearCookieOptions } = refreshTokenCookieOptions;
+  res.clearCookie('refreshToken', clearCookieOptions);
+
+  return res.status(200).json(new ApiResponse(200, {}, 'Logout successful'));
+});
+
 const getMe = asyncHandler(async (req, res) => {
-  const user = await User.findById(req.user.userId).select('-password');
+  const user = await User.findById(req.user.userId).select(
+    '-password -refreshTokenHash -mfaSecret -mfaTempSecret -mfaBackupCodes'
+  );
   if (!user) {
     return res.status(404).json(new ApiResponse(404, null, 'User not found'));
   }
@@ -70,7 +97,7 @@ const updateProfile = asyncHandler(async (req, res) => {
     req.user.userId,
     { $set: updates },
     { new: true }
-  ).select('-password');
+  ).select('-password -refreshTokenHash -mfaSecret -mfaTempSecret -mfaBackupCodes');
 
   invalidateUserStylistCache(req.user.userId);
   return res.status(200).json(new ApiResponse(200, user, 'Profile updated successfully'));
@@ -82,7 +109,7 @@ const updateAvatar = asyncHandler(async (req, res) => {
     req.user.userId,
     { avatar },
     { new: true }
-  ).select('-password');
+  ).select('-password -refreshTokenHash -mfaSecret -mfaTempSecret -mfaBackupCodes');
 
   return res.status(200).json(new ApiResponse(200, user, 'Avatar updated'));
 });
@@ -112,7 +139,7 @@ const uploadAvatarPhoto = asyncHandler(async (req, res) => {
       'avatar.avatarUrl': uploadResult.secure_url,
     },
     { new: true }
-  ).select('-password');
+  ).select('-password -refreshTokenHash -mfaSecret -mfaTempSecret -mfaBackupCodes');
 
   return res
     .status(200)
@@ -144,7 +171,7 @@ const recordFeedback = asyncHandler(async (req, res) => {
       },
     },
     { new: true }
-  ).select('-password');
+  ).select('-password -refreshTokenHash -mfaSecret -mfaTempSecret -mfaBackupCodes');
 
   invalidateUserStylistCache(req.user.userId);
   return res
@@ -152,12 +179,52 @@ const recordFeedback = asyncHandler(async (req, res) => {
     .json(new ApiResponse(200, user, 'Feedback logged to preference profile'));
 });
 
+const getAllUsers = asyncHandler(async (req, res) => {
+  const users = await User.find().select(
+    '-password -refreshTokenHash -mfaSecret -mfaTempSecret -mfaBackupCodes'
+  );
+  return res.status(200).json(new ApiResponse(200, users, 'All users fetched'));
+});
+
+const setupMfa = asyncHandler(async (req, res) => {
+  const result = await service.setupMfa(req.user.userId);
+  return res.status(200).json(new ApiResponse(200, result, 'MFA setup initiated'));
+});
+
+const verifyMfaSetup = asyncHandler(async (req, res) => {
+  const { code } = req.body;
+  const result = await service.verifyMfaSetup(req.user.userId, code);
+  return res.status(200).json(new ApiResponse(200, result, 'MFA enabled successfully'));
+});
+
+const verifyMfaLogin = asyncHandler(async (req, res) => {
+  const { mfaToken, code, backupCode } = req.body;
+  const result = await service.verifyMfaLogin({ mfaToken, code, backupCode });
+  res.cookie('refreshToken', result.refreshToken, refreshTokenCookieOptions);
+  return res.status(200).json(
+    new ApiResponse(200, { user: result.user, accessToken: result.accessToken }, 'MFA login successful')
+  );
+});
+
+const disableMfa = asyncHandler(async (req, res) => {
+  const { password, code } = req.body;
+  const result = await service.disableMfa(req.user.userId, { password, code });
+  return res.status(200).json(new ApiResponse(200, result, 'MFA disabled successfully'));
+});
+
 module.exports = {
   register,
   login,
+  refresh,
+  logout,
   getMe,
   updateProfile,
   updateAvatar,
   uploadAvatarPhoto,
   recordFeedback,
+  getAllUsers,
+  setupMfa,
+  verifyMfaSetup,
+  verifyMfaLogin,
+  disableMfa,
 };

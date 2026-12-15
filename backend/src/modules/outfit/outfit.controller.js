@@ -3,6 +3,7 @@ const ApiResponse = require('../../utils/ApiResponse');
 const ApiError = require('../../utils/ApiError');
 const Outfit = require('./outfit.model');
 const stylistService = require('./stylist.service');
+const Wardrobe = require('../wardrobe/wardrobe.model');
 
 const createOutfit = asyncHandler(async (req, res) => {
   const {
@@ -24,7 +25,25 @@ const createOutfit = asyncHandler(async (req, res) => {
   if (!name || !name.trim()) {
     throw new ApiError(400, 'Outfit name is required');
   }
+  const garmentIds = [
+    top,
+    bottom,
+    layer,
+    shoe,
+    ...(Array.isArray(accessories) ? accessories : []),
+  ].filter(Boolean);
 
+  if (garmentIds.length > 0) {
+    const uniqueIds = [...new Set(garmentIds.map(String))];
+    const ownedCount = await Wardrobe.countDocuments({
+      _id: { $in: uniqueIds },
+      userId: req.user.userId,
+    });
+
+    if (ownedCount !== uniqueIds.length) {
+      throw new ApiError(403, 'You can only use garments from your own wardrobe');
+    }
+  }
   const outfit = await Outfit.create({
     userId: req.user.userId,
     name: name.trim(),

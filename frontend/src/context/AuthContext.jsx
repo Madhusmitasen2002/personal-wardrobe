@@ -27,6 +27,16 @@ export function AuthProvider({ children }) {
 
   const login = useCallback(async (email, password) => {
     const res = await api.post('/auth/login', { email, password });
+    const data = res.data.data;
+    if (data?.mfaRequired) {
+      return { mfaRequired: true, mfaToken: data.mfaToken };
+    }
+    persistAuth(data.user, data.accessToken);
+    return res.data;
+  }, [persistAuth]);
+
+  const verifyMfaLogin = useCallback(async (mfaToken, { code, backupCode }) => {
+    const res = await api.post('/auth/mfa/verify-login', { mfaToken, code, backupCode });
     const { user: userData, accessToken: token } = res.data.data;
     persistAuth(userData, token);
     return res.data;
@@ -39,18 +49,24 @@ export function AuthProvider({ children }) {
     return res.data;
   }, [persistAuth]);
 
-  const logout = useCallback(() => {
-    localStorage.removeItem('accessToken');
-    localStorage.removeItem('user');
-    setAccessToken(null);
-    setUser(null);
+  const logout = useCallback(async () => {
+    try {
+      await api.post('/auth/logout');
+    } catch {
+      // Clear local auth even if server session already expired
+    } finally {
+      localStorage.removeItem('accessToken');
+      localStorage.removeItem('user');
+      setAccessToken(null);
+      setUser(null);
+    }
   }, []);
 
   const isAuthenticated = !!accessToken;
 
   return (
     <AuthContext.Provider
-      value={{ user, accessToken, isAuthenticated, loading, login, register, logout }}
+      value={{ user, accessToken, isAuthenticated, loading, login, verifyMfaLogin, register, logout }}
     >
       {children}
     </AuthContext.Provider>

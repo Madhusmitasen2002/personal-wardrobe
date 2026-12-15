@@ -18,6 +18,37 @@ const userSchema = new mongoose.Schema(
       required: true,
       trim: true,
     },
+    refreshTokenHash: {
+      type: String,
+      default: null,
+    },
+    tokenVersion: {
+      type: Number,
+      default: 0,
+    },
+    role: {
+      type: String,
+      enum: ['user', 'admin'],
+      default: 'user',
+    },
+    mfaEnabled: {
+      type: Boolean,
+      default: false,
+    },
+    mfaTempSecret: {
+      type: String,
+      default: null,
+    },
+    mfaSecret: {
+      type: String,
+      default: null,
+    },
+    mfaBackupCodes: [
+      {
+        codeHash: { type: String, required: true },
+        used: { type: Boolean, default: false },
+      },
+    ],
     avatar: {
       type: {
         type: String,

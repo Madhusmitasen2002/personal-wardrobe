@@ -5,10 +5,13 @@ import LoadingSpinner from '../components/LoadingSpinner';
 import './LoginPage.css';
 
 export default function LoginPage() {
-  const { login } = useAuth();
+  const { login, verifyMfaLogin } = useAuth();
   const navigate = useNavigate();
 
   const [form, setForm] = useState({ email: '', password: '' });
+  const [mfaToken, setMfaToken] = useState('');
+  const [mfaCode, setMfaCode] = useState('');
+  const [useBackupCode, setUseBackupCode] = useState(false);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
@@ -27,10 +30,35 @@ export default function LoginPage() {
     setLoading(true);
     setError('');
     try {
-      await login(form.email, form.password);
+      const result = await login(form.email, form.password);
+      if (result?.mfaRequired) {
+        setMfaToken(result.mfaToken);
+        return;
+      }
       navigate('/wardrobe');
     } catch (err) {
       setError(err.response?.data?.message || 'Login failed. Please try again.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleMfaSubmit = async (e) => {
+    e.preventDefault();
+    if (!mfaCode.trim()) {
+      setError(useBackupCode ? 'Please enter a backup code' : 'Please enter the 6-digit authenticator code');
+      return;
+    }
+    setLoading(true);
+    setError('');
+    try {
+      await verifyMfaLogin(
+        mfaToken,
+        useBackupCode ? { backupCode: mfaCode.trim() } : { code: mfaCode.trim() }
+      );
+      navigate('/wardrobe');
+    } catch (err) {
+      setError(err.response?.data?.message || 'Invalid verification code');
     } finally {
       setLoading(false);
     }
@@ -63,6 +91,46 @@ export default function LoginPage() {
           </div>
         )}
 
+        {mfaToken ? (
+          <form onSubmit={handleMfaSubmit} className="auth-card__form">
+            <div className="form-field">
+              <label htmlFor="login-mfa" className="form-field__label">
+                {useBackupCode ? 'Backup Recovery Code' : '6-Digit Authenticator Code'}
+              </label>
+              <div className="form-field__input-wrapper">
+                <input
+                  id="login-mfa"
+                  type="text"
+                  value={mfaCode}
+                  onChange={(e) => {
+                    setMfaCode(e.target.value);
+                    if (error) setError('');
+                  }}
+                  placeholder={useBackupCode ? 'e.g. A1B2C3D4' : '123456'}
+                  className="form-field__input"
+                  autoFocus
+                />
+              </div>
+            </div>
+
+            <button type="submit" className="auth-card__submit" disabled={loading}>
+              {loading ? <LoadingSpinner size={20} /> : 'Verify & Sign In'}
+            </button>
+
+            <button
+              type="button"
+              className="auth-card__link"
+              style={{ background: 'none', border: 'none', cursor: 'pointer', marginTop: 8 }}
+              onClick={() => {
+                setUseBackupCode((prev) => !prev);
+                setMfaCode('');
+                setError('');
+              }}
+            >
+              {useBackupCode ? 'Use 6-digit authenticator code instead' : 'Use a backup recovery code'}
+            </button>
+          </form>
+        ) : (
         <form onSubmit={handleSubmit} className="auth-card__form">
           <div className="form-field">
             <label htmlFor="login-email" className="form-field__label">Email</label>
@@ -127,6 +195,7 @@ export default function LoginPage() {
             {loading ? <LoadingSpinner size={20} /> : 'Sign In'}
           </button>
         </form>
+        )}
 
         <p className="auth-card__footer">
           Don&apos;t have an account?{' '}

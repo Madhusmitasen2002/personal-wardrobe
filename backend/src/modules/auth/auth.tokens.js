@@ -28,7 +28,20 @@ const generateRefreshToken=(payload)=>{
 
 };
 
+const generateMfaToken=(payload)=>{
+
+ return jwt.sign(
+    payload,
+    env.accessTokenSecret,
+    {
+      expiresIn: '5m'
+    }
+ );
+
+};
+
 module.exports={
  generateAccessToken,
- generateRefreshToken
+ generateRefreshToken,
+ generateMfaToken
 };
