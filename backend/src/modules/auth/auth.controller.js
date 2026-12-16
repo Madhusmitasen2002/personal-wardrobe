@@ -212,9 +212,30 @@ const disableMfa = asyncHandler(async (req, res) => {
   return res.status(200).json(new ApiResponse(200, result, 'MFA disabled successfully'));
 });
 
+const googleLogin = asyncHandler(async (req, res) => {
+  const idToken = req.body.idToken || req.body.credential;
+  const result = await service.loginWithGoogle(idToken);
+
+  if (result.mfaRequired) {
+    return res.status(200).json(
+      new ApiResponse(
+        200,
+        { mfaRequired: true, mfaToken: result.mfaToken },
+        'MFA verification required'
+      )
+    );
+  }
+
+  res.cookie('refreshToken', result.refreshToken, refreshTokenCookieOptions);
+  return res.status(200).json(
+    new ApiResponse(200, { user: result.user, accessToken: result.accessToken }, 'Google login successful')
+  );
+});
+
 module.exports = {
   register,
   login,
+  googleLogin,
   refresh,
   logout,
   getMe,

@@ -2,6 +2,7 @@ const jwt = require('jsonwebtoken');
 const bcrypt = require('bcryptjs');
 const { generateSecret, generateURI, verifySync } = require('otplib');
 const QRCode = require('qrcode');
+const { OAuth2Client } = require('google-auth-library');
 
 const crypto = require('crypto');
 
@@ -111,6 +112,10 @@ const login = async (data) => {
       'Invalid credentials'
     );
 
+  }
+
+  if (!user.password) {
+    throw new ApiError(401, 'This account uses Sign in with Google');
   }
 
   const isPasswordValid =
@@ -348,6 +353,10 @@ const disableMfa = async (userId, { password, code }) => {
     throw new ApiError(400, 'MFA is not enabled');
   }
 
+  if (!user.password) {
+    throw new ApiError(400, 'Password is not set for this account');
+  }
+
   const isPasswordValid = await bcrypt.compare(password, user.password);
   if (!isPasswordValid) {
     throw new ApiError(401, 'Invalid password');
@@ -361,9 +370,88 @@ const disableMfa = async (userId, { password, code }) => {
   return { mfaEnabled: false };
 };
 
+const loginWithGoogle = async (idToken) => {
+  if (!env.googleClientId) {
+    throw new ApiError(503, 'Google Sign-In is not configured on the server');
+  }
+  if (!idToken) {
+    throw new ApiError(400, 'Google ID token is required');
+  }
+
+  let payload;
+  try {
+    const client = new OAuth2Client(env.googleClientId);
+    const ticket = await client.verifyIdToken({
+      idToken,
+      audience: env.googleClientId,
+    });
+    payload = ticket.getPayload();
+  } catch {
+    throw new ApiError(401, 'Invalid Google credential');
+  }
+
+  if (!payload || !payload.email || !payload.email_verified) {
+    throw new ApiError(401, 'Google email is not verified');
+  }
+
+  const email = payload.email.toLowerCase().trim();
+  const googleId = payload.sub;
+  let user = await repository.findByGoogleIdOrEmail(googleId, email);
+
+  if (!user) {
+    user = await repository.createUser({
+      displayName: payload.name || email.split('@')[0],
+      email,
+      googleId,
+      authProvider: 'google',
+      avatar: {
+        type: payload.picture ? 'photo' : 'preset',
+        photoUrl: payload.picture || '',
+        avatarUrl: payload.picture || '',
+      },
+    });
+  } else if (!user.googleId) {
+    user.googleId = googleId;
+    user.authProvider = user.password ? 'both' : 'google';
+    await user.save();
+  }
+
+  if (user.mfaEnabled && user.mfaSecret) {
+    const mfaToken = generateMfaToken({
+      userId: user._id,
+      purpose: 'mfa_challenge',
+    });
+    return {
+      mfaRequired: true,
+      mfaToken,
+    };
+  }
+
+  const accessToken = generateAccessToken({
+    userId: user._id,
+    tokenVersion: user.tokenVersion,
+    role: user.role,
+  });
+
+  const refreshToken = generateRefreshToken({
+    userId: user._id,
+    tokenVersion: user.tokenVersion,
+  });
+
+  const refreshTokenHash = hashToken(refreshToken);
+  await repository.updateRefreshToken(user._id, refreshTokenHash);
+
+  return {
+    user: sanitizeUser(user),
+    accessToken,
+    refreshToken,
+  };
+};
+
 module.exports = {
   register,
   login,
+  loginWithGoogle,
   refreshAccessToken,
   logout,
   setupMfa,

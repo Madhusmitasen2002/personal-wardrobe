@@ -67,7 +67,7 @@ async function generateStylistOutfits(userId, options = {}) {
 
   // 4. Try Gemini LLM if API Key is Configured
   const apiKey = env.geminiApiKey;
-  const modelName = env.geminiModel || 'gemini-2.5-flash';
+  const modelName = env.geminiModel || 'gemini-3.5-flash-lite';
 
   if (apiKey) {
     try {

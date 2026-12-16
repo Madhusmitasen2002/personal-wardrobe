@@ -59,13 +59,15 @@ CLOUDINARY_CLOUD_NAME=your_cloudinary_name
 CLOUDINARY_API_KEY=your_cloudinary_key
 CLOUDINARY_API_SECRET=your_cloudinary_secret
 GEMINI_API_KEY=
-GEMINI_MODEL=gemini-2.5-flash
+GEMINI_MODEL=gemini-3.5-flash-lite
+GOOGLE_CLIENT_ID=
 ```
 > **Note:** If `MONGO_URI` points to Atlas and fails to connect, the backend automatically falls back to `mongodb://127.0.0.1:27017/outfit-app`. If `GEMINI_API_KEY` is blank, the AI Stylist and garment analyzer automatically use the built-in `FashionRules` engine and heuristic tagger.
 
 Create `frontend/.env`:
 ```env
 VITE_API_URL=http://localhost:5000
+VITE_GOOGLE_CLIENT_ID=
 ```
 
 ### 3. Install & Run Backend
@@ -97,6 +99,13 @@ npm test
 cd frontend
 npm run lint
 npm run build
+
+# Build Android APK (requires JDK + Android SDK)
+cd frontend
+npm run build
+npx cap sync android
+cd android
+./gradlew assembleDebug
 ```
 
 ---

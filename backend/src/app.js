@@ -3,6 +3,7 @@ const cors = require('cors');
 const helmet = require('helmet');
 const morgan = require('morgan');
 const cookieParser = require('cookie-parser');
+const mongoose = require('mongoose');
 
 const env = require('./config/env');
 
@@ -12,13 +13,15 @@ const authRoutes = require('./modules/auth/auth.routes');
 const errorMiddleware = require('./middleware/error.middleware');
 const wardrobeRoutes = require('./modules/wardrobe/wardrobe.routes');
 
-console.log(process.env.CLIENT_URL);
 const allowedOrigins = [
   'http://localhost:5173',
   'http://localhost:5174',
   'http://localhost:3000',
   'http://127.0.0.1:5173',
   'http://127.0.0.1:5174',
+  'http://localhost',
+  'https://localhost',
+  'capacitor://localhost',
   'https://personal-wardrobe-fawn.vercel.app',
   ...(env.clientUrl ? [env.clientUrl] : []),
 ];
@@ -65,6 +68,19 @@ app.get('/', (req, res) => {
     success: true,
     message: 'Outfit API is running smoothly',
   });
+});
+
+// Database-aware health endpoint for uptime/cron monitors (keeps Atlas & Render awake)
+app.get('/api/health', async (req, res) => {
+  try {
+    if (mongoose.connection.readyState !== 1) {
+      return res.status(503).json({ success: false, db: 'disconnected' });
+    }
+    await mongoose.connection.db.admin().ping();
+    return res.status(200).json({ success: true, db: 'connected' });
+  } catch (err) {
+    return res.status(503).json({ success: false, db: 'error', message: err.message });
+  }
 });
 
 app.use(errorMiddleware);

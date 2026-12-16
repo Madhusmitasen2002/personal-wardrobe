@@ -1,0 +1,8 @@
+{
+  "appId": "com.madhusmita.wardrobe",
+  "appName": "Personal Wardrobe",
+  "webDir": "dist",
+  "server": {
+    "androidScheme": "https"
+  }
+}

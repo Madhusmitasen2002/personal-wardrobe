@@ -8,7 +8,7 @@ const env = require('../config/env');
  */
 async function analyzeGarmentImage(imageBufferOrUrl, mimeType = 'image/jpeg', hintName = '') {
   const apiKey = env.geminiApiKey;
-  const modelName = env.geminiModel || 'gemini-2.5-flash';
+  const modelName = env.geminiModel || 'gemini-3.5-flash-lite';
 
   if (apiKey) {
     try {

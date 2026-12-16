@@ -26,6 +26,7 @@ router.post(
   validate(loginSchema),
   controller.login
 );
+router.post('/google', authRateLimiter, controller.googleLogin);
 router.post('/refresh', controller.refresh);
 router.post('/logout', authMiddleware, controller.logout);
 

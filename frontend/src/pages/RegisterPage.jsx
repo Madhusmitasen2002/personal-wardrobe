@@ -1,11 +1,14 @@
 import { useState, useMemo } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { GoogleLogin } from '@react-oauth/google';
 import { useAuth } from '../context/AuthContext';
 import LoadingSpinner from '../components/LoadingSpinner';
 import './LoginPage.css'; /* Shares auth styles */
 
+const HAS_GOOGLE_AUTH = Boolean(import.meta.env.VITE_GOOGLE_CLIENT_ID);
+
 export default function RegisterPage() {
-  const { register } = useAuth();
+  const { register, loginWithGoogle } = useAuth();
   const navigate = useNavigate();
 
   const [form, setForm] = useState({ displayName: '', email: '', password: '' });
@@ -188,6 +191,31 @@ export default function RegisterPage() {
           <button type="submit" className="auth-card__submit" disabled={loading}>
             {loading ? <LoadingSpinner size={20} /> : 'Create Account'}
           </button>
+
+          {HAS_GOOGLE_AUTH && (
+            <div style={{ marginTop: 14, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10 }}>
+              <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>or continue with</span>
+              <GoogleLogin
+                onSuccess={async (cred) => {
+                  setError('');
+                  setLoading(true);
+                  try {
+                    const result = await loginWithGoogle(cred.credential);
+                    if (result?.mfaRequired) {
+                      navigate('/login');
+                      return;
+                    }
+                    navigate('/wardrobe');
+                  } catch (err) {
+                    setError(err.response?.data?.message || 'Google Sign-Up failed');
+                  } finally {
+                    setLoading(false);
+                  }
+                }}
+                onError={() => setError('Google Sign-Up was cancelled or failed')}
+              />
+            </div>
+          )}
         </form>
 
         <p className="auth-card__footer">

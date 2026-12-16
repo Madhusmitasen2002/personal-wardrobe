@@ -4,6 +4,10 @@ const findByEmail = (email) => {
    return User.findOne({ email });
 };
 
+const findByGoogleIdOrEmail = (googleId, email) => {
+   return User.findOne({ $or: [{ googleId }, { email }] });
+};
+
 const findById = (id) => {
    return User.findById(id);
 }
@@ -64,6 +68,7 @@ const disableMfa = (userId) => {
 
 module.exports = {
    findByEmail,
+   findByGoogleIdOrEmail,
    findById,
    updateRefreshToken,
    revokeSessions,

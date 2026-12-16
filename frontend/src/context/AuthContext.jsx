@@ -35,6 +35,16 @@ export function AuthProvider({ children }) {
     return res.data;
   }, [persistAuth]);
 
+  const loginWithGoogle = useCallback(async (credential) => {
+    const res = await api.post('/auth/google', { credential });
+    const data = res.data.data;
+    if (data?.mfaRequired) {
+      return { mfaRequired: true, mfaToken: data.mfaToken };
+    }
+    persistAuth(data.user, data.accessToken);
+    return res.data;
+  }, [persistAuth]);
+
   const verifyMfaLogin = useCallback(async (mfaToken, { code, backupCode }) => {
     const res = await api.post('/auth/mfa/verify-login', { mfaToken, code, backupCode });
     const { user: userData, accessToken: token } = res.data.data;
@@ -66,7 +76,7 @@ export function AuthProvider({ children }) {
 
   return (
     <AuthContext.Provider
-      value={{ user, accessToken, isAuthenticated, loading, login, verifyMfaLogin, register, logout }}
+      value={{ user, accessToken, isAuthenticated, loading, login, loginWithGoogle, verifyMfaLogin, register, logout }}
     >
       {children}
     </AuthContext.Provider>

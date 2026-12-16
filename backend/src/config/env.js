@@ -34,18 +34,19 @@ module.exports = {
   bcryptSaltRounds: Number(process.env.BCRYPT_SALT_ROUNDS) || 12,
 
   cloudinaryCloudName:
-process.env.CLOUDINARY_CLOUD_NAME,
+    process.env.CLOUDINARY_CLOUD_NAME,
 
-cloudinaryApiKey:
-process.env.CLOUDINARY_API_KEY,
+  cloudinaryApiKey:
+    process.env.CLOUDINARY_API_KEY,
 
-cloudinaryApiSecret:
-process.env.CLOUDINARY_API_SECRET,
+  cloudinaryApiSecret:
+    process.env.CLOUDINARY_API_SECRET,
 
   clientUrl: process.env.CLIENT_URL,
 
   geminiApiKey: process.env.GEMINI_API_KEY || '',
-  geminiModel: process.env.GEMINI_MODEL || 'gemini-2.5-flash',
+  geminiModel: process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite',
+  googleClientId: process.env.GOOGLE_CLIENT_ID || '',
 
   nodeEnv: process.env.NODE_ENV,
-};
+};
