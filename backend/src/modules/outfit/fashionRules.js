@@ -173,6 +173,7 @@ function generateCuratedLooksWithRules(allItems = [], options = {}) {
 
   const tops = allItems.filter((i) => i.category === 'top');
   const bottoms = allItems.filter((i) => i.category === 'bottom');
+  const onePieces = allItems.filter((i) => i.category === 'one_piece');
   const layers = allItems.filter((i) => i.category === 'layer');
   const shoes = allItems.filter((i) => i.category === 'shoe');
   const accessories = allItems.filter((i) => i.category === 'accessory');
@@ -201,6 +202,7 @@ function generateCuratedLooksWithRules(allItems = [], options = {}) {
   // Score and sort slots
   const sortedTops = [...tops].sort((a, b) => scoreGarmentForContext(b, context) - scoreGarmentForContext(a, context));
   const sortedBottoms = [...bottoms].sort((a, b) => scoreGarmentForContext(b, context) - scoreGarmentForContext(a, context));
+  const sortedOnePieces = [...onePieces].sort((a, b) => scoreGarmentForContext(b, context) - scoreGarmentForContext(a, context));
   const sortedLayers = [...layers].sort((a, b) => scoreGarmentForContext(b, context) - scoreGarmentForContext(a, context));
   const sortedShoes = [...shoes].sort((a, b) => scoreGarmentForContext(b, context) - scoreGarmentForContext(a, context));
   const sortedAccessories = [...accessories].sort((a, b) => scoreGarmentForContext(b, context) - scoreGarmentForContext(a, context));
@@ -233,8 +235,14 @@ function generateCuratedLooksWithRules(allItems = [], options = {}) {
   ];
 
   return lookArchetypes.map((arch, idx) => {
-    const top = sortedTops[idx % Math.max(1, sortedTops.length)] || null;
-    const bottom = sortedBottoms[idx % Math.max(1, sortedBottoms.length)] || sortedBottoms[0] || null;
+    const useOnePiece =
+      sortedOnePieces.length > 0 &&
+      (sortedTops.length === 0 || sortedBottoms.length === 0 || idx === 1);
+    const onePiece = useOnePiece ? sortedOnePieces[idx % sortedOnePieces.length] : null;
+    const top = useOnePiece ? null : sortedTops[idx % Math.max(1, sortedTops.length)] || null;
+    const bottom = useOnePiece
+      ? null
+      : sortedBottoms[idx % Math.max(1, sortedBottoms.length)] || sortedBottoms[0] || null;
     const layer = (isCold || formalityTarget >= 7 || weather.isRainy || idx === 2) && sortedLayers.length > 0
       ? sortedLayers[idx % sortedLayers.length]
       : null;
@@ -242,8 +250,8 @@ function generateCuratedLooksWithRules(allItems = [], options = {}) {
     const accessory = sortedAccessories[idx % Math.max(1, sortedAccessories.length)] || null;
 
     const palette = [
-      top?.color?.hex || '#1e293b',
-      bottom?.color?.hex || '#475569',
+      onePiece?.color?.hex || top?.color?.hex || '#1e293b',
+      bottom?.color?.hex || layer?.color?.hex || '#475569',
       layer?.color?.hex || shoe?.color?.hex || '#94a3b8',
     ];
 
@@ -255,12 +263,14 @@ function generateCuratedLooksWithRules(allItems = [], options = {}) {
       slots: {
         topId: top ? String(top._id) : null,
         bottomId: bottom ? String(bottom._id) : null,
+        onePieceId: onePiece ? String(onePiece._id) : null,
         layerId: layer ? String(layer._id) : null,
         shoeId: shoe ? String(shoe._id) : null,
         accessoryIds: accessory ? [String(accessory._id)] : [],
       },
       top,
       bottom,
+      onePiece,
       layer,
       shoe,
       accessories: accessory ? [accessory] : [],

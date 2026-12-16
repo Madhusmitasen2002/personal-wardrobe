@@ -1,13 +1,16 @@
-import { useState, useRef } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import api from '../api/axios';
 import LoadingSpinner from '../components/LoadingSpinner';
+import ImageCropModal from '../components/ImageCropModal';
 import { removeBackgroundFromFile } from '../utils/backgroundRemoval';
+import { enhanceImageClarity } from '../utils/imageEnhancer';
 import './UploadPage.css';
 
 const CATEGORIES = [
   { key: 'top', label: 'Top', icon: '👕' },
   { key: 'bottom', label: 'Bottom', icon: '👖' },
+  { key: 'one_piece', label: 'Salwar / Co-ord / Dress', icon: '👗' },
   { key: 'layer', label: 'Layer / Jacket', icon: '🧥' },
   { key: 'shoe', label: 'Footwear', icon: '👟' },
   { key: 'accessory', label: 'Accessory', icon: '👜' },
@@ -27,33 +30,104 @@ const FABRICS = [
   'other',
 ];
 
-const LENGTHS = [
-  { key: 'cropped', label: 'Cropped' },
-  { key: 'regular', label: 'Regular' },
-  { key: 'waist', label: 'Waist' },
-  { key: 'hip', label: 'Hip' },
-  { key: 'knee', label: 'Knee' },
-  { key: 'midi', label: 'Midi' },
-  { key: 'maxi', label: 'Maxi' },
-  { key: 'unspecified', label: 'Standard' },
-];
+const ALL_LENGTH_OPTIONS = {
+  cropped: { key: 'cropped', label: 'Cropped' },
+  waist: { key: 'waist', label: 'Waist Length' },
+  hip: { key: 'hip', label: 'Hip Length' },
+  regular: { key: 'regular', label: 'Regular' },
+  knee: { key: 'knee', label: 'Knee Length' },
+  midi: { key: 'midi', label: 'Midi' },
+  maxi: { key: 'maxi', label: 'Maxi / Full' },
+  ankle: { key: 'ankle', label: 'Ankle Length' },
+  unspecified: { key: 'unspecified', label: 'Standard' },
+};
+
+const ALL_LAYER_OPTIONS = {
+  base: { key: 'base', label: 'Base Layer (Shirts, Tees, Kurtis)' },
+  mid: { key: 'mid', label: 'Mid Layer (Cardigans, Sweaters)' },
+  outer: { key: 'outer', label: 'Outer Layer (Blazers, Coats, Dupattas)' },
+  unspecified: { key: 'unspecified', label: 'Standard' },
+};
+
+const CATEGORY_FIELD_CONFIG = {
+  top: {
+    lengths: ['cropped', 'waist', 'hip', 'regular'],
+    defaultLength: 'regular',
+    layers: ['base', 'mid', 'unspecified'],
+    defaultLayer: 'base',
+    titlePlaceholder: 'e.g. Black Fitted Long-Sleeve Top',
+    subtypePlaceholder: 'e.g. t-shirt, shirt, blouse, kurti',
+  },
+  bottom: {
+    lengths: ['cropped', 'knee', 'midi', 'ankle', 'regular'],
+    defaultLength: 'regular',
+    layers: [],
+    defaultLayer: 'unspecified',
+    titlePlaceholder: 'e.g. High-Waist Straight Blue Jeans',
+    subtypePlaceholder: 'e.g. jeans, trousers, palazzo, skirt',
+  },
+  one_piece: {
+    lengths: ['knee', 'midi', 'maxi', 'ankle', 'regular'],
+    defaultLength: 'ankle',
+    layers: [],
+    defaultLayer: 'unspecified',
+    titlePlaceholder: 'e.g. Ivory Embroidered Salwar Suit',
+    subtypePlaceholder: 'e.g. salwar_suit, kurta_set, coord_set, dress',
+  },
+  layer: {
+    lengths: ['cropped', 'waist', 'hip', 'knee', 'midi', 'regular'],
+    defaultLength: 'hip',
+    layers: ['mid', 'outer'],
+    defaultLayer: 'outer',
+    titlePlaceholder: 'e.g. Camel Double-Breasted Wool Trench',
+    subtypePlaceholder: 'e.g. blazer, coat, jacket, cardigan, dupatta',
+  },
+  shoe: {
+    lengths: [],
+    defaultLength: 'unspecified',
+    layers: [],
+    defaultLayer: 'unspecified',
+    titlePlaceholder: 'e.g. White Leather Sneakers',
+    subtypePlaceholder: 'e.g. sneakers, boots, loafers, heels, juttis',
+  },
+  accessory: {
+    lengths: [],
+    defaultLength: 'unspecified',
+    layers: [],
+    defaultLayer: 'unspecified',
+    titlePlaceholder: 'e.g. Tan Structured Crossbody Bag',
+    subtypePlaceholder: 'e.g. bag, belt, scarf, jewelry',
+  },
+};
 
 const SEASONS = ['spring', 'summer', 'fall', 'winter', 'all_season'];
 
 export default function UploadPage() {
   const navigate = useNavigate();
   const fileInputRef = useRef(null);
+  const analysisSeqRef = useRef(0);
 
+  const [sourceFile, setSourceFile] = useState(null);
+  const [sourcePreviewUrl, setSourcePreviewUrl] = useState(null);
   const [rawFile, setRawFile] = useState(null);
-  const [fileToUpload, setFileToUpload] = useState(null);
+  const [isCropped, setIsCropped] = useState(false);
+  const [isCropOpen, setIsCropOpen] = useState(false);
+
+  const [cutoutFile, setCutoutFile] = useState(null);
   const [preview, setPreview] = useState(null);
   const [cutoutPreview, setCutoutPreview] = useState(null);
   const [useCutout, setUseCutout] = useState(true);
+
+  // Image clarity enhancement state (sharpen + auto-exposure)
+  const [enhanceClarity, setEnhanceClarity] = useState(true);
+  const [enhancedFile, setEnhancedFile] = useState(null);
+  const [enhancedPreview, setEnhancedPreview] = useState(null);
 
   // Background removal state
   const [autoRemoveBg, setAutoRemoveBg] = useState(true);
   const [processingBg, setProcessingBg] = useState(false);
   const [bgStatusText, setBgStatusText] = useState('');
+  const [bgNotice, setBgNotice] = useState('');
 
   // AI Vision Auto-Tagging state
   const [analyzingAi, setAnalyzingAi] = useState(false);
@@ -61,7 +135,7 @@ export default function UploadPage() {
 
   // Garment Metadata Form
   const [name, setName] = useState('');
-  const [category, setCategory] = useState('');
+  const [category, setCategory] = useState('top');
   const [subcategory, setSubcategory] = useState('');
   const [length, setLength] = useState('regular');
   const [layerType, setLayerType] = useState('base');
@@ -79,6 +153,68 @@ export default function UploadPage() {
   const [dragActive, setDragActive] = useState(false);
   const [success, setSuccess] = useState(false);
 
+  const activeFieldConfig = CATEGORY_FIELD_CONFIG[category] || CATEGORY_FIELD_CONFIG.top;
+
+  // Apply fast canvas sharpening & auto-exposure whenever base/cutout photo or toggle changes
+  useEffect(() => {
+    const baseFile = useCutout && cutoutFile ? cutoutFile : rawFile;
+    if (!enhanceClarity || !baseFile || processingBg) {
+      return;
+    }
+
+    let cancelled = false;
+    enhanceImageClarity(baseFile).then((res) => {
+      if (cancelled || !res?.success) return;
+      setEnhancedFile(res.file);
+      setEnhancedPreview(res.previewUrl);
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [rawFile, cutoutFile, useCutout, enhanceClarity, processingBg]);
+
+  const runProcessingPipeline = async (fileToProcess, targetCategoryHint = '') => {
+    const cleanFileName = fileToProcess.name.replace(/\.[^/.]+$/, '').replace(/[-_]/g, ' ');
+    if (!targetCategoryHint) {
+      setName(cleanFileName);
+    }
+
+    // 1. Gemini Vision Auto-Tagging
+    triggerAiAnalysis(fileToProcess, cleanFileName, targetCategoryHint);
+
+    // 2. Client-side AI Cutout if enabled
+    if (autoRemoveBg) {
+      setProcessingBg(true);
+      setBgStatusText('AI isolating garment...');
+      setBgNotice('');
+
+      try {
+        const result = await removeBackgroundFromFile(fileToProcess, (status) => {
+          setBgStatusText(status);
+        });
+
+        if (result && result.success) {
+          setCutoutPreview(result.previewUrl);
+          setCutoutFile(result.file);
+          setUseCutout(true);
+        } else {
+          setCutoutPreview(null);
+          setCutoutFile(null);
+          setUseCutout(false);
+          setBgNotice('Clean cutout unavailable for this image; using photo as-is.');
+        }
+      } catch (err) {
+        console.warn('Background removal error:', err);
+        setUseCutout(false);
+        setBgNotice('Clean cutout unavailable for this image; using photo as-is.');
+      } finally {
+        setProcessingBg(false);
+        setBgStatusText('');
+      }
+    }
+  };
+
   const processFile = async (f) => {
     if (!f) return;
     if (!f.type.startsWith('image/')) {
@@ -90,62 +226,92 @@ export default function UploadPage() {
       return;
     }
 
-    setRawFile(f);
     const originalUrl = URL.createObjectURL(f);
+    setSourceFile(f);
+    setSourcePreviewUrl(originalUrl);
+    setRawFile(f);
+    setIsCropped(false);
     setPreview(originalUrl);
     setCutoutPreview(null);
-    setFileToUpload(f);
+    setCutoutFile(null);
+    setBgNotice('');
     setError('');
 
-    // Pre-fill name from filename as initial hint
-    const cleanFileName = f.name.replace(/\.[^/.]+$/, '').replace(/[-_]/g, ' ');
-    if (!name) setName(cleanFileName);
-
-    // 1. Kick off Gemini Vision Auto-Tagging
-    triggerAiAnalysis(f, cleanFileName);
-
-    // 2. Client-side AI Cutout if enabled
-    if (autoRemoveBg) {
-      setProcessingBg(true);
-      setBgStatusText('AI isolating garment...');
-
-      try {
-        const result = await removeBackgroundFromFile(f, (status) => {
-          setBgStatusText(status);
-        });
-
-        if (result && result.success) {
-          setCutoutPreview(result.previewUrl);
-          setFileToUpload(result.file);
-          setUseCutout(true);
-        }
-      } catch (err) {
-        console.warn('Background removal error:', err);
-      } finally {
-        setProcessingBg(false);
-        setBgStatusText('');
-      }
-    }
+    await runProcessingPipeline(f, '');
   };
 
-  const triggerAiAnalysis = async (file, hintName) => {
+  const handleApplyCrop = async (croppedFile) => {
+    setIsCropOpen(false);
+    const croppedUrl = URL.createObjectURL(croppedFile);
+    setRawFile(croppedFile);
+    setIsCropped(true);
+    setPreview(croppedUrl);
+    setCutoutPreview(null);
+    setCutoutFile(null);
+    setEnhancedFile(null);
+    setEnhancedPreview(null);
+    setBgNotice('');
+    setError('');
+    setName('');
+    setSubcategory('');
+    setTags([]);
+
+    await runProcessingPipeline(croppedFile, '');
+  };
+
+  const handleResetToFullPhoto = async () => {
+    if (!sourceFile || !sourcePreviewUrl) return;
+    setRawFile(sourceFile);
+    setIsCropped(false);
+    setPreview(sourcePreviewUrl);
+    setCutoutPreview(null);
+    setCutoutFile(null);
+    setEnhancedFile(null);
+    setEnhancedPreview(null);
+    setBgNotice('');
+    setName('');
+    setSubcategory('');
+    setTags([]);
+
+    await runProcessingPipeline(sourceFile, '');
+  };
+
+  const triggerAiAnalysis = async (file, hintName, targetCategoryHint = '') => {
+    const reqId = ++analysisSeqRef.current;
     setAnalyzingAi(true);
-    setAiTagNotice('Analyzing garment details...');
+    setAiTagNotice(
+      targetCategoryHint
+        ? `Analyzing ${targetCategoryHint.replace('_', ' ')} details...`
+        : 'Analyzing garment details...'
+    );
 
     try {
       const formData = new FormData();
       formData.append('image', file);
       formData.append('hintName', hintName || '');
+      if (targetCategoryHint) {
+        formData.append('targetCategory', targetCategoryHint);
+      }
 
       const res = await api.post('/wardrobe/analyze', formData);
+      if (reqId !== analysisSeqRef.current) return;
 
       const data = res.data.data;
       if (data) {
+        const nextCat =
+          targetCategoryHint ||
+          (CATEGORY_FIELD_CONFIG[data.category] ? data.category : 'top');
+        const nextConfig = CATEGORY_FIELD_CONFIG[nextCat] || CATEGORY_FIELD_CONFIG.top;
+
+        setCategory(nextCat);
         if (data.name) setName(data.name);
-        if (data.category) setCategory(data.category);
         if (data.subcategory) setSubcategory(data.subcategory);
-        if (data.length) setLength(data.length);
-        if (data.layerType) setLayerType(data.layerType);
+        setLength(
+          nextConfig.lengths.includes(data.length) ? data.length : nextConfig.defaultLength
+        );
+        setLayerType(
+          nextConfig.layers.includes(data.layerType) ? data.layerType : nextConfig.defaultLayer
+        );
         if (data.fabric) setFabric(data.fabric);
         if (data.formality) setFormality(data.formality);
         if (data.color?.name) setColorName(data.color.name);
@@ -154,13 +320,40 @@ export default function UploadPage() {
         if (Array.isArray(data.season) && data.season.length > 0) setSelectedSeasons(data.season);
         if (Array.isArray(data.tags)) setTags(data.tags);
 
-        setAiTagNotice('Attributes suggested. You can refine any field below.');
+        setAiTagNotice(
+          'Attributes suggested. If your photo shows a full outfit, use Crop Photo above to isolate one piece.'
+        );
       }
     } catch (err) {
+      if (reqId !== analysisSeqRef.current) return;
       console.warn('AI analysis fallback:', err.message);
-      setAiTagNotice('Applied smart cataloging defaults. Edit fields below.');
+      setAiTagNotice('Could not auto-detect details. Fill or edit the fields below.');
     } finally {
-      setAnalyzingAi(false);
+      if (reqId === analysisSeqRef.current) {
+        setAnalyzingAi(false);
+      }
+    }
+  };
+
+  const handleCategorySelect = (catKey) => {
+    const nextConfig = CATEGORY_FIELD_CONFIG[catKey] || CATEGORY_FIELD_CONFIG.top;
+    const isChangingCategory = catKey !== category;
+
+    setCategory(catKey);
+    if (!nextConfig.lengths.includes(length)) {
+      setLength(nextConfig.defaultLength);
+    }
+    if (!nextConfig.layers.includes(layerType)) {
+      setLayerType(nextConfig.defaultLayer);
+    }
+    if (error) setError('');
+
+    if (isChangingCategory && rawFile) {
+      // Clear stale text from the previous category and ask AI to inspect the newly selected item type
+      setName('');
+      setSubcategory('');
+      setTags([]);
+      triggerAiAnalysis(rawFile, '', catKey);
     }
   };
 
@@ -172,19 +365,25 @@ export default function UploadPage() {
   };
 
   const removeFile = () => {
+    analysisSeqRef.current += 1;
+    setSourceFile(null);
+    setSourcePreviewUrl(null);
     setRawFile(null);
-    setFileToUpload(null);
+    setIsCropped(false);
+    setCutoutFile(null);
+    setEnhancedFile(null);
+    setEnhancedPreview(null);
     setPreview(null);
     setCutoutPreview(null);
     setAiTagNotice('');
+    setBgNotice('');
     if (fileInputRef.current) fileInputRef.current.value = '';
   };
 
   const toggleCutoutMode = (cutoutActive) => {
+    setEnhancedFile(null);
+    setEnhancedPreview(null);
     setUseCutout(cutoutActive);
-    if (!cutoutActive) {
-      setFileToUpload(rawFile);
-    }
   };
 
   const handleAddTag = (e) => {
@@ -218,7 +417,8 @@ export default function UploadPage() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    const finalFile = useCutout && cutoutPreview ? fileToUpload : rawFile;
+    const baseFile = useCutout && cutoutFile ? cutoutFile : rawFile;
+    const finalFile = enhanceClarity && enhancedFile ? enhancedFile : baseFile;
 
     if (!finalFile) {
       setError('Please select an image');
@@ -294,7 +494,7 @@ export default function UploadPage() {
                 setSuccess(false);
                 removeFile();
                 setName('');
-                setCategory('');
+                setCategory('top');
                 setSubcategory('');
                 setTags([]);
               }}
@@ -307,7 +507,12 @@ export default function UploadPage() {
     );
   }
 
-  const activeDisplayUrl = useCutout && cutoutPreview ? cutoutPreview : preview;
+  const activeDisplayUrl =
+    enhanceClarity && enhancedPreview
+      ? enhancedPreview
+      : useCutout && cutoutPreview
+      ? cutoutPreview
+      : preview;
 
   return (
     <div className="upload-page">
@@ -316,7 +521,7 @@ export default function UploadPage() {
           <span className="upload-page__badge">AI Digital Wardrobe Builder</span>
           <h1 className="upload-page__title">Upload Garment</h1>
           <p className="upload-page__subtitle">
-            Catalog your wardrobe with automatic Gemini Vision tagging & clean background isolation
+            Crop a single item or upload a full set — Gemini Vision auto-tags it and cleans the background.
           </p>
         </div>
 
@@ -327,7 +532,7 @@ export default function UploadPage() {
         )}
 
         <form onSubmit={handleSubmit} className="upload-form">
-          {/* AI Cutout Feature Option Toggle */}
+          {/* AI Cutout & Clarity Feature Option Toggles */}
           <div className="upload-ai-badge-row">
             <label className="upload-ai-toggle">
               <input
@@ -340,7 +545,25 @@ export default function UploadPage() {
                 <strong>Clean Background Cutout</strong>
               </span>
             </label>
-            <span className="upload-ai-hint">Isolates garment for Runway Mannequin</span>
+            <label className="upload-ai-toggle">
+              <input
+                type="checkbox"
+                checked={enhanceClarity}
+                onChange={(e) => {
+                  const checked = e.target.checked;
+                  if (!checked) {
+                    setEnhancedFile(null);
+                    setEnhancedPreview(null);
+                  }
+                  setEnhanceClarity(checked);
+                }}
+              />
+              <span className="upload-ai-toggle__slider" />
+              <span className="upload-ai-toggle__label">
+                <strong>Enhance Photo Clarity</strong>
+              </span>
+            </label>
+            <span className="upload-ai-hint">Unsharp-mask sharpening + auto-exposure</span>
           </div>
 
           {/* Drop zone */}
@@ -372,6 +595,32 @@ export default function UploadPage() {
                         {analyzingAi ? 'Gemini Vision tagging...' : bgStatusText || 'Isolating garment...'}
                       </span>
                     </div>
+                  )}
+                </div>
+
+                {/* Top-left crop actions */}
+                <div className="upload-dropzone__tools">
+                  <button
+                    type="button"
+                    className="upload-dropzone__tool-btn"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setIsCropOpen(true);
+                    }}
+                  >
+                    ✂ {isCropped ? 'Re-Crop' : 'Crop Photo'}
+                  </button>
+                  {isCropped && (
+                    <button
+                      type="button"
+                      className="upload-dropzone__tool-btn"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleResetToFullPhoto();
+                      }}
+                    >
+                      ↺ Full Photo
+                    </button>
                   )}
                 </div>
 
@@ -409,7 +658,7 @@ export default function UploadPage() {
               <div className="upload-dropzone__placeholder">
                 <div className="upload-dropzone__icon">📸</div>
                 <p className="upload-dropzone__text">Drag & drop or click to upload clothing photo</p>
-                <p className="upload-dropzone__hint">PNG, JPG up to 15MB · AI auto-tags details instantly</p>
+                <p className="upload-dropzone__hint">PNG, JPG up to 15MB · Crop single pieces or upload full outfits</p>
               </div>
             )}
             <input
@@ -423,10 +672,42 @@ export default function UploadPage() {
 
           {/* AI Banner */}
           {aiTagNotice && (
-            <div className="upload-ai-notice animate-fade-in">
+            <div className="upload-ai-notice animate-fade-in" style={{ justifyContent: 'space-between', flexWrap: 'wrap' }}>
               <span>{aiTagNotice}</span>
+              {rawFile && !analyzingAi && (
+                <button
+                  type="button"
+                  className="upload-retag-btn"
+                  onClick={() => triggerAiAnalysis(rawFile, '', category)}
+                >
+                  Re-tag with AI
+                </button>
+              )}
             </div>
           )}
+          {bgNotice && (
+            <div className="upload-ai-notice animate-fade-in">
+              <span>{bgNotice}</span>
+            </div>
+          )}
+
+          {/* Category Select (first so remaining options adapt cleanly to category) */}
+          <div className="form-field">
+            <label className="form-field__label">Category Slot</label>
+            <div className="upload-categories">
+              {CATEGORIES.map((cat) => (
+                <button
+                  key={cat.key}
+                  type="button"
+                  className={`upload-category ${category === cat.key ? 'upload-category--active' : ''}`}
+                  onClick={() => handleCategorySelect(cat.key)}
+                >
+                  <span className="upload-category__icon">{cat.icon}</span>
+                  <span className="upload-category__label">{cat.label}</span>
+                </button>
+              ))}
+            </div>
+          </div>
 
           {/* Garment Name */}
           <div className="form-field">
@@ -441,77 +722,66 @@ export default function UploadPage() {
                 setName(e.target.value);
                 if (error) setError('');
               }}
-              placeholder="e.g. Camel Double-Breasted Wool Trench"
+              placeholder={activeFieldConfig.titlePlaceholder}
               className="form-field__input"
             />
           </div>
 
-          {/* Category Select */}
-          <div className="form-field">
-            <label className="form-field__label">Category Slot</label>
-            <div className="upload-categories">
-              {CATEGORIES.map((cat) => (
-                <button
-                  key={cat.key}
-                  type="button"
-                  className={`upload-category ${category === cat.key ? 'upload-category--active' : ''}`}
-                  onClick={() => {
-                    setCategory(cat.key);
-                    if (cat.key === 'layer') setLayerType('outer');
-                    if (error) setError('');
-                  }}
-                >
-                  <span className="upload-category__icon">{cat.icon}</span>
-                  <span className="upload-category__label">{cat.label}</span>
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* Subcategory & Length Grid */}
-          <div className="upload-grid-2col">
+          {/* Subcategory & Category-Filtered Length */}
+          <div className={activeFieldConfig.lengths.length > 0 ? 'upload-grid-2col' : ''}>
             <div className="form-field">
               <label className="form-field__label">Subtype / Silhouette</label>
               <input
                 type="text"
                 value={subcategory}
                 onChange={(e) => setSubcategory(e.target.value)}
-                placeholder="e.g. trench_coat, blazer, loafers"
+                placeholder={activeFieldConfig.subtypePlaceholder}
                 className="form-field__input"
               />
             </div>
 
-            <div className="form-field">
-              <label className="form-field__label">Garment Length</label>
-              <select
-                value={length}
-                onChange={(e) => setLength(e.target.value)}
-                className="form-field__input form-field__select"
-              >
-                {LENGTHS.map((len) => (
-                  <option key={len.key} value={len.key}>
-                    {len.label}
-                  </option>
-                ))}
-              </select>
-            </div>
+            {activeFieldConfig.lengths.length > 0 && (
+              <div className="form-field">
+                <label className="form-field__label">Garment Length</label>
+                <select
+                  value={length}
+                  onChange={(e) => setLength(e.target.value)}
+                  className="form-field__input form-field__select"
+                >
+                  {activeFieldConfig.lengths.map((lenKey) => {
+                    const opt = ALL_LENGTH_OPTIONS[lenKey];
+                    return (
+                      <option key={opt.key} value={opt.key}>
+                        {opt.label}
+                      </option>
+                    );
+                  })}
+                </select>
+              </div>
+            )}
           </div>
 
-          {/* Layer Type & Fabric Grid */}
-          <div className="upload-grid-2col">
-            <div className="form-field">
-              <label className="form-field__label">Layering Tier</label>
-              <select
-                value={layerType}
-                onChange={(e) => setLayerType(e.target.value)}
-                className="form-field__input form-field__select"
-              >
-                <option value="base">Base Layer (Shirts, Tees, Tanks)</option>
-                <option value="mid">Mid Layer (Cardigans, Knitwear, Sweaters)</option>
-                <option value="outer">Outer Layer (Blazers, Coats, Parkas)</option>
-                <option value="unspecified">Unspecified</option>
-              </select>
-            </div>
+          {/* Category-Filtered Layering Tier & Fabric */}
+          <div className={activeFieldConfig.layers.length > 0 ? 'upload-grid-2col' : ''}>
+            {activeFieldConfig.layers.length > 0 && (
+              <div className="form-field">
+                <label className="form-field__label">Layering Tier</label>
+                <select
+                  value={layerType}
+                  onChange={(e) => setLayerType(e.target.value)}
+                  className="form-field__input form-field__select"
+                >
+                  {activeFieldConfig.layers.map((layerKey) => {
+                    const opt = ALL_LAYER_OPTIONS[layerKey];
+                    return (
+                      <option key={opt.key} value={opt.key}>
+                        {opt.label}
+                      </option>
+                    );
+                  })}
+                </select>
+              </div>
+            )}
 
             <div className="form-field">
               <label className="form-field__label">Primary Fabric</label>
@@ -612,7 +882,7 @@ export default function UploadPage() {
                 value={tagInput}
                 onChange={(e) => setTagInput(e.target.value)}
                 onKeyDown={handleAddTag}
-                placeholder={tags.length === 0 ? 'e.g. minimalist, oversized, executive...' : '+ tag'}
+                placeholder={tags.length === 0 ? 'e.g. minimalist, oversized, ethnic...' : '+ tag'}
                 className="upload-tag-input"
               />
             </div>
@@ -629,6 +899,11 @@ export default function UploadPage() {
                 <LoadingSpinner size={20} />
                 Cataloging Garment...
               </>
+            ) : processingBg ? (
+              <>
+                <LoadingSpinner size={20} />
+                {bgStatusText || 'Isolating Garment...'}
+              </>
             ) : analyzingAi ? (
               <>
                 <LoadingSpinner size={20} />
@@ -640,6 +915,15 @@ export default function UploadPage() {
           </button>
         </form>
       </div>
+
+      {isCropOpen && sourcePreviewUrl && (
+        <ImageCropModal
+          imageUrl={sourcePreviewUrl}
+          fileName={sourceFile?.name}
+          onApply={handleApplyCrop}
+          onClose={() => setIsCropOpen(false)}
+        />
+      )}
     </div>
   );
 }

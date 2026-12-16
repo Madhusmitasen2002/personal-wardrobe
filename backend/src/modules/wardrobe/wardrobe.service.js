@@ -77,11 +77,11 @@ const upload = (userId, file, body) => {
   });
 };
 
-const analyze = async (file, hintName = '') => {
+const analyze = async (file, hintName = '', targetCategory = '') => {
   if (!file) {
     throw new ApiError(400, 'Image file is required for analysis');
   }
-  return await analyzeGarmentImage(file.buffer, file.mimetype, hintName);
+  return await analyzeGarmentImage(file.buffer, file.mimetype, hintName, targetCategory);
 };
 
 const getMyItems = async (userId) => {

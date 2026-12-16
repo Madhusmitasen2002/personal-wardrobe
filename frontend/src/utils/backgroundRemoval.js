@@ -1,117 +1,144 @@
 /**
- * High-performance background removal utility
- * Uses @imgly/background-removal with on-demand dynamic import
- * and canvas-based intelligent fallback.
+ * High-precision client-side garment background removal utility.
+ * Uses @imgly/background-removal (isnet_fp16) with crop upscaling
+ * and alpha speckle cleanup so cutouts stay clean and solid.
  */
 
 export async function removeBackgroundFromFile(imageFile, onProgress = () => {}) {
   try {
     onProgress('Loading AI cutout model...');
-    const { default: removeBackground } = await import('@imgly/background-removal');
+    const bgModule = await import('@imgly/background-removal');
+    const removeBackground = bgModule.removeBackground || bgModule.default;
+
+    if (typeof removeBackground !== 'function') {
+      throw new Error('Background removal module did not export removeBackground');
+    }
+
+    // Upscale tiny cropped pieces cleanly before segmentation so edges & fabric stay solid
+    const preparedBlob = await prepareImageForSegmentation(imageFile);
 
     onProgress('Removing background clutter...');
-    const imageBlob = await removeBackground(imageFile, {
+    const rawMaskBlob = await removeBackground(preparedBlob, {
+      model: 'isnet_fp16',
+      output: {
+        format: 'image/png',
+        quality: 0.92,
+      },
       progress: (key, current, total) => {
         if (total > 0) {
           const pct = Math.round((current / total) * 100);
-          onProgress(`Processing image: ${pct}%`);
+          onProgress(`Isolating garment (${pct}%)...`);
         }
       },
     });
 
-    const cleanFile = new File([imageBlob], imageFile.name.replace(/\.[^.]+$/, '') + '-cutout.png', {
-      type: 'image/png',
-    });
+    const cleanedBlob = await cleanupAlphaSpeckles(rawMaskBlob);
+    const cleanFile = new File(
+      [cleanedBlob],
+      imageFile.name.replace(/\.[^.]+$/, '') + '-cutout.png',
+      { type: 'image/png' }
+    );
 
     return {
       file: cleanFile,
-      previewUrl: URL.createObjectURL(imageBlob),
+      previewUrl: URL.createObjectURL(cleanedBlob),
       success: true,
     };
   } catch (err) {
-    console.warn('AI background removal had an issue, falling back to smart canvas contrast filter:', err);
-
-    // Canvas fallback: smart edge-based chroma/luminance transparency
-    try {
-      const fallbackBlob = await canvasSmartCutout(imageFile);
-      const cleanFile = new File([fallbackBlob], imageFile.name.replace(/\.[^.]+$/, '') + '-cutout.png', {
-        type: 'image/png',
-      });
-      return {
-        file: cleanFile,
-        previewUrl: URL.createObjectURL(fallbackBlob),
-        success: true,
-      };
-    } catch (fallbackErr) {
-      console.error('All background removal attempts failed, using original image:', fallbackErr);
-      return {
-        file: imageFile,
-        previewUrl: URL.createObjectURL(imageFile),
-        success: false,
-        error: err.message,
-      };
-    }
+    console.warn('AI background removal unavailable for this image:', err);
+    return {
+      file: imageFile,
+      previewUrl: URL.createObjectURL(imageFile),
+      success: false,
+      error: err.message,
+    };
   }
 }
 
-function canvasSmartCutout(imageFile) {
-  return new Promise((resolve, reject) => {
+async function prepareImageForSegmentation(imageFile) {
+  return new Promise((resolve) => {
     const img = new Image();
     const url = URL.createObjectURL(imageFile);
     img.src = url;
 
     img.onload = () => {
       URL.revokeObjectURL(url);
+      const minDim = Math.min(img.naturalWidth, img.naturalHeight);
+      const maxDim = Math.max(img.naturalWidth, img.naturalHeight);
+
+      // Upscale tight crops (< 640px) smoothly so IS-Net has enough pixel resolution
+      if (minDim > 0 && minDim < 640 && maxDim < 1200) {
+        const scale = Math.min(2.5, 720 / minDim);
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.round(img.naturalWidth * scale);
+        canvas.height = Math.round(img.naturalHeight * scale);
+        const ctx = canvas.getContext('2d');
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'high';
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        canvas.toBlob((blob) => resolve(blob || imageFile), 'image/png', 0.95);
+        return;
+      }
+
+      resolve(imageFile);
+    };
+
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      resolve(imageFile);
+    };
+  });
+}
+
+async function cleanupAlphaSpeckles(pngBlob) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    const url = URL.createObjectURL(pngBlob);
+    img.src = url;
+
+    img.onload = () => {
+      URL.revokeObjectURL(url);
       const canvas = document.createElement('canvas');
-      const ctx = canvas.getContext('2d');
       canvas.width = img.width;
       canvas.height = img.height;
+      const ctx = canvas.getContext('2d');
       ctx.drawImage(img, 0, 0);
 
       const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
       const data = imgData.data;
-
-      // Sample 4 corner pixels to determine background tone
-      const corners = [
-        [0, 0],
-        [canvas.width - 1, 0],
-        [0, canvas.height - 1],
-        [canvas.width - 1, canvas.height - 1],
-      ];
-
-      let bgR = 0, bgG = 0, bgB = 0;
-      corners.forEach(([x, y]) => {
-        const idx = (y * canvas.width + x) * 4;
-        bgR += data[idx];
-        bgG += data[idx + 1];
-        bgB += data[idx + 2];
-      });
-      bgR /= 4;
-      bgG /= 4;
-      bgB /= 4;
-
-      const tolerance = 48; // Euclidean color distance tolerance
+      let solidPixels = 0;
+      const totalPixels = canvas.width * canvas.height;
 
       for (let i = 0; i < data.length; i += 4) {
-        const r = data[i];
-        const g = data[i + 1];
-        const b = data[i + 2];
-
-        const dist = Math.sqrt((r - bgR) ** 2 + (g - bgG) ** 2 + (b - bgB) ** 2);
-        if (dist < tolerance) {
-          // Feather edges
-          const alphaFactor = Math.max(0, (dist - (tolerance - 16)) / 16);
-          data[i + 3] = Math.round(data[i + 3] * alphaFactor);
+        const a = data[i + 3];
+        if (a < 50) {
+          data[i + 3] = 0;
+        } else if (a > 205) {
+          data[i + 3] = 255;
+          solidPixels += 1;
+        } else {
+          // Soft anti-aliased edge
+          solidPixels += 0.5;
         }
       }
 
+      const ratio = totalPixels > 0 ? solidPixels / totalPixels : 0;
+      // Reject severely corrupted / nearly empty cutouts
+      if (ratio < 0.04) {
+        return reject(new Error('Cutout left too few foreground pixels'));
+      }
+
       ctx.putImageData(imgData, 0, 0);
-      canvas.toBlob((blob) => {
-        if (blob) resolve(blob);
-        else reject(new Error('Canvas toBlob failed'));
-      }, 'image/png');
+      canvas.toBlob(
+        (out) => (out ? resolve(out) : reject(new Error('Canvas encode failed'))),
+        'image/png',
+        0.95
+      );
     };
 
-    img.onerror = reject;
+    img.onerror = (e) => {
+      URL.revokeObjectURL(url);
+      reject(e);
+    };
   });
 }

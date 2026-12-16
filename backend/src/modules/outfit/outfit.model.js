@@ -28,6 +28,11 @@ const outfitSchema = new mongoose.Schema(
       ref: 'Wardrobe',
       default: null,
     },
+    onePiece: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'Wardrobe',
+      default: null,
+    },
     layer: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'Wardrobe',

@@ -9,6 +9,7 @@ export default function VirtualAvatarCanvas({
   avatar,
   top,
   bottom,
+  onePiece = null,
   layer = null,
   shoe,
   accessory = null,
@@ -92,9 +93,12 @@ export default function VirtualAvatarCanvas({
         {/* Top Header Bar */}
         <div className="avatar-stage-header">
           <div className="avatar-vibe-badge">
-            <span>✨</span>
             <span>
-              {top && bottom && shoe
+              {onePiece && shoe
+                ? 'Styled Set · Ready to Wear'
+                : onePiece
+                ? `Styling ${onePiece.name}`
+                : top && bottom && shoe
                 ? 'Coordinated Look · 98% Harmony'
                 : top && bottom
                 ? 'Styling Top & Bottom'
@@ -110,7 +114,7 @@ export default function VirtualAvatarCanvas({
               onClick={() => setShowProtoModal(true)}
               title="Launch Hybrid 2D + AI Try-On Prototype"
             >
-              ✨ Next-Gen Studio (2D + AI)
+              Next-Gen Studio (2D + AI)
             </button>
             <button
               type="button"
@@ -118,7 +122,7 @@ export default function VirtualAvatarCanvas({
               onClick={onOpenCustomizer}
               title="Open Avatar Studio"
             >
-              👤 Customize
+              Customize
             </button>
           </div>
         </div>
@@ -132,6 +136,7 @@ export default function VirtualAvatarCanvas({
               activeLighting="runway"
               top={top}
               bottom={bottom}
+              onePiece={onePiece}
               layer={layer}
               shoe={shoe}
               accessory={accessory}
@@ -262,8 +267,21 @@ export default function VirtualAvatarCanvas({
                   </svg>
                 )}
 
+                {/* Overlaid Real One-Piece / Salwar / Co-ord / Dress */}
+                {onePiece?.imageUrl && (
+                  <div
+                    className={`tryon-garment tryon-garment--onepiece ${blendMode ? 'tryon-garment--blend' : ''}`}
+                    style={{
+                      transform: `translate(-50%, ${topNudge}px) scale(${garmentScale})`,
+                    }}
+                    title={onePiece.name}
+                  >
+                    <img src={onePiece.imageUrl} alt={onePiece.name} />
+                  </div>
+                )}
+
                 {/* Overlaid Real Top */}
-                {top?.imageUrl && (
+                {!onePiece && top?.imageUrl && (
                   <div
                     className={`tryon-garment tryon-garment--top ${blendMode ? 'tryon-garment--blend' : ''}`}
                     style={{
@@ -276,7 +294,7 @@ export default function VirtualAvatarCanvas({
                 )}
 
                 {/* Overlaid Real Bottom */}
-                {bottom?.imageUrl && (
+                {!onePiece && bottom?.imageUrl && (
                   <div
                     className={`tryon-garment tryon-garment--bottom ${blendMode ? 'tryon-garment--blend' : ''}`}
                     style={{
@@ -311,7 +329,7 @@ export default function VirtualAvatarCanvas({
                 onClick={() => setBlendMode(!blendMode)}
                 title="Toggle fabric blend onto model"
               >
-                🎨 {blendMode ? 'Fabric Blend On' : 'Crisp Overlay'}
+                {blendMode ? 'Fabric Blend On' : 'Crisp Overlay'}
               </button>
               <button
                 type="button"
@@ -319,7 +337,7 @@ export default function VirtualAvatarCanvas({
                 onClick={() => setGarmentScale((s) => Math.min(1.3, Number((s + 0.05).toFixed(2))))}
                 title="Scale up garment sizes"
               >
-                🔍+ Fit
+                + Fit
               </button>
               <button
                 type="button"
@@ -327,7 +345,7 @@ export default function VirtualAvatarCanvas({
                 onClick={() => setGarmentScale((s) => Math.max(0.7, Number((s - 0.05).toFixed(2))))}
                 title="Scale down garment sizes"
               >
-                🔍- Fit
+                - Fit
               </button>
               <button
                 type="button"
@@ -335,7 +353,7 @@ export default function VirtualAvatarCanvas({
                 onClick={() => setTopNudge((n) => n - 4)}
                 title="Nudge top higher"
               >
-                ⬆ Top
+                ↑ Top
               </button>
               <button
                 type="button"
@@ -343,7 +361,7 @@ export default function VirtualAvatarCanvas({
                 onClick={() => setTopNudge((n) => n + 4)}
                 title="Nudge top lower"
               >
-                ⬇ Top
+                ↓ Top
               </button>
               <button
                 type="button"
@@ -351,7 +369,7 @@ export default function VirtualAvatarCanvas({
                 onClick={() => setBottomNudge((n) => n + 4)}
                 title="Nudge bottom lower"
               >
-                ⬇ Bottom
+                ↓ Bottom
               </button>
               <button
                 type="button"
@@ -368,18 +386,26 @@ export default function VirtualAvatarCanvas({
         {/* ─── MODE 3: EDITORIAL MAGAZINE LOOKBOOK (REAL CLOTHES FLAT-LAY) ─── */}
         {displayMode === 'editorial' && (
           <div className="editorial-collage-grid animate-fade-in">
-            {/* Featured Top Card */}
+            {/* Featured Top or One-Piece Card */}
             <div
               className="editorial-card editorial-card--featured"
-              onClick={() => onCycleCategory && onCycleCategory('top', 1)}
+              onClick={() => onCycleCategory && onCycleCategory(onePiece ? 'one_piece' : 'top', 1)}
               style={{ cursor: 'pointer' }}
-              title="Click to cycle next top"
+              title={onePiece ? 'Click to cycle next set' : 'Click to cycle next top'}
             >
-              <span className="editorial-card__badge">Featured Top</span>
+              <span className="editorial-card__badge">{onePiece ? 'Featured Set' : 'Featured Top'}</span>
               <div className="editorial-card__img-wrap">
-                {top?.imageUrl ? <img src={top.imageUrl} alt={top.name} /> : <span style={{ fontSize: '3rem' }}>👕</span>}
+                {onePiece?.imageUrl ? (
+                  <img src={onePiece.imageUrl} alt={onePiece.name} />
+                ) : top?.imageUrl ? (
+                  <img src={top.imageUrl} alt={top.name} />
+                ) : (
+                  <span style={{ fontSize: '3rem' }}>{onePiece ? '👗' : '👕'}</span>
+                )}
               </div>
-              <span className="editorial-card__title">{top?.name || 'No top selected'}</span>
+              <span className="editorial-card__title">
+                {onePiece ? onePiece.name : top?.name || 'No top selected'}
+              </span>
             </div>
 
             {/* Bottom Card */}
@@ -501,7 +527,7 @@ export default function VirtualAvatarCanvas({
             className={`stage-tab-btn ${displayMode === 'photo' ? 'stage-tab-btn--active' : ''}`}
             onClick={() => setDisplayMode('photo')}
           >
-            📸 My Photo Muse
+            My Photo Muse
           </button>
         ) : (
           <button
@@ -510,7 +536,7 @@ export default function VirtualAvatarCanvas({
             onClick={onOpenCustomizer}
             title="Upload your personal photo to use as your model"
           >
-            📸 Upload My Photo
+            Upload My Photo
           </button>
         )}
 
@@ -519,7 +545,7 @@ export default function VirtualAvatarCanvas({
           className={`stage-tab-btn ${displayMode === 'nextgen' ? 'stage-tab-btn--active' : ''}`}
           onClick={() => setDisplayMode('nextgen')}
         >
-          ✨ Runway Mannequin
+          Runway Mannequin
         </button>
 
         <button
@@ -527,7 +553,7 @@ export default function VirtualAvatarCanvas({
           className={`stage-tab-btn ${displayMode === 'tryon' ? 'stage-tab-btn--active' : ''}`}
           onClick={() => setDisplayMode('tryon')}
         >
-          👗 Virtual Try-On
+          Virtual Try-On
         </button>
 
         <button
@@ -535,7 +561,7 @@ export default function VirtualAvatarCanvas({
           className={`stage-tab-btn ${displayMode === 'editorial' ? 'stage-tab-btn--active' : ''}`}
           onClick={() => setDisplayMode('editorial')}
         >
-          📰 Magazine Lookbook
+          Magazine Lookbook
         </button>
 
         <button
@@ -543,7 +569,7 @@ export default function VirtualAvatarCanvas({
           className={`stage-tab-btn ${displayMode === 'avatar' ? 'stage-tab-btn--active' : ''}`}
           onClick={() => setDisplayMode('avatar')}
         >
-          🌟 Stylized Avatar
+          Stylized Avatar
         </button>
       </div>
 

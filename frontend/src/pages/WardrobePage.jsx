@@ -8,6 +8,7 @@ const CATEGORIES = [
   { key: 'all', label: 'All' },
   { key: 'top', label: 'Tops' },
   { key: 'bottom', label: 'Bottoms' },
+  { key: 'one_piece', label: 'Sets & Dresses' },
   { key: 'layer', label: 'Layers' },
   { key: 'shoe', label: 'Shoes' },
   { key: 'accessory', label: 'Accessories' },
@@ -291,7 +292,7 @@ export default function WardrobePage() {
                       onClick={() => setIsEditing(true)}
                       className="wardrobe-modal__edit-btn"
                     >
-                      ✏️ Edit
+                      Edit
                     </button>
                   </div>
 
@@ -311,7 +312,7 @@ export default function WardrobePage() {
                         navigate(`/studio?item=${selectedItem._id}`);
                       }}
                     >
-                      🎨 Mix & Match this
+                      Mix & Match this
                     </button>
                     <button
                       className="wardrobe-modal__action-btn wardrobe-modal__action-btn--delete"
@@ -346,6 +347,7 @@ export default function WardrobePage() {
                     >
                       <option value="top">Top</option>
                       <option value="bottom">Bottom</option>
+                      <option value="one_piece">Salwar / Co-ord / Dress</option>
                       <option value="layer">Layer / Jacket</option>
                       <option value="shoe">Shoe</option>
                       <option value="accessory">Accessory</option>
@@ -383,6 +385,7 @@ export default function WardrobePage() {
           const params = new URLSearchParams();
           if (look.top?._id) params.set('top', look.top._id);
           if (look.bottom?._id) params.set('bottom', look.bottom._id);
+          if (look.onePiece?._id) params.set('onePiece', look.onePiece._id);
           if (look.layer?._id) params.set('layer', look.layer._id);
           if (look.shoe?._id) params.set('shoe', look.shoe._id);
           if (look.accessories?.[0]?._id) params.set('accessory', look.accessories[0]._id);

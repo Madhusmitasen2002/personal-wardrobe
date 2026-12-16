@@ -60,12 +60,12 @@
 .avatar-vibe-badge {
   padding: 6px 14px;
   border-radius: var(--radius-full);
-  background: rgba(10, 10, 15, 0.75);
+  background: rgba(10, 10, 15, 0.78);
   backdrop-filter: blur(10px);
-  border: 1px solid var(--border-accent);
+  border: 1px solid rgba(168, 85, 247, 0.45);
   font-size: 0.75rem;
   font-weight: 600;
-  color: var(--accent-end);
+  color: #f5f5f4;
   display: flex;
   align-items: center;
   gap: 6px;
@@ -211,7 +211,7 @@
 .garment-rack-name {
   font-size: 0.8rem;
   font-weight: 600;
-  color: var(--text-primary);
+  color: #f8fafc;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -296,6 +296,13 @@
   z-index: 12;
 }
 
+.tryon-garment--onepiece {
+  top: 14%;
+  width: 185px;
+  height: 290px;
+  z-index: 15;
+}
+
 .tryon-garment--shoe {
   bottom: 0%;
   width: 120px;
@@ -323,7 +330,7 @@
 .tryon-adjuster-btn {
   background: none;
   border: none;
-  color: var(--text-primary);
+  color: #f5f5f4;
   cursor: pointer;
   font-size: 0.8rem;
   font-weight: 600;
@@ -412,6 +419,7 @@
 .editorial-card__title {
   font-size: 0.85rem;
   font-weight: 600;
+  color: #f8fafc;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -421,8 +429,10 @@
 /* Mode Switcher Tabs */
 .stage-tab-switch {
   display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
   gap: 4px;
-  background: rgba(0, 0, 0, 0.5);
+  background: rgba(15, 15, 24, 0.85);
   padding: 4px;
   border-radius: var(--radius-full);
   margin-top: 14px;
@@ -438,7 +448,7 @@
   font-weight: 600;
   border: none;
   background: none;
-  color: var(--text-secondary);
+  color: #e7e5e4;
   cursor: pointer;
   transition: all var(--transition-fast);
 }

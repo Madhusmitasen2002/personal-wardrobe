@@ -17,7 +17,8 @@ const upload = asyncHandler(async (req, res) => {
 const analyze = asyncHandler(async (req, res) => {
   const result = await service.analyze(
     req.file,
-    req.body.hintName || req.file?.originalname
+    req.body.hintName || req.file?.originalname,
+    req.body.targetCategory || ''
   );
 
   return res

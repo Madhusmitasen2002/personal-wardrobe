@@ -225,4 +225,29 @@ describe('Fashion AI Stylist & Recommendation Logic Tests', () => {
     });
     assert.ok(modestShortsScore < normalShortsScore, 'Modesty constraint should penalize shorts');
   });
+
+  test('One-Piece / Salwar & Co-ord Sets: Curated looks support one_piece outfits cleanly', () => {
+    const salwarSet = {
+      _id: 'set1',
+      name: 'Ivory Embroidered Salwar Suit',
+      category: 'one_piece',
+      subcategory: 'salwar_suit',
+      length: 'ankle',
+      fabric: 'silk',
+      formality: 8,
+      color: { name: 'Ivory', hex: '#f8fafc', temperature: 'warm' },
+      tags: ['ethnic', 'festive'],
+    };
+
+    const looks = generateCuratedLooksWithRules([salwarSet, mockBoots], {
+      occasion: 'Festive Dinner',
+      weather: { temp: 20, feelsLike: 20, isRainy: false },
+    });
+
+    assert.strictEqual(looks.length, 3, 'Should return 3 looks');
+    assert.ok(looks[0].onePiece, 'Should select onePiece when one_piece set is present without separates');
+    assert.strictEqual(looks[0].top, null, 'Top should be null when wearing a one_piece set');
+    assert.strictEqual(looks[0].bottom, null, 'Bottom should be null when wearing a one_piece set');
+    assert.strictEqual(looks[0].slots.onePieceId, 'set1');
+  });
 });

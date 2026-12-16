@@ -11,6 +11,7 @@ const createOutfit = asyncHandler(async (req, res) => {
     occasion,
     top,
     bottom,
+    onePiece,
     layer,
     shoe,
     accessories,
@@ -28,6 +29,7 @@ const createOutfit = asyncHandler(async (req, res) => {
   const garmentIds = [
     top,
     bottom,
+    onePiece,
     layer,
     shoe,
     ...(Array.isArray(accessories) ? accessories : []),
@@ -50,6 +52,7 @@ const createOutfit = asyncHandler(async (req, res) => {
     occasion: occasion || 'Casual',
     top: top || null,
     bottom: bottom || null,
+    onePiece: onePiece || null,
     layer: layer || null,
     shoe: shoe || null,
     accessories: Array.isArray(accessories) ? accessories : [],
@@ -64,6 +67,7 @@ const createOutfit = asyncHandler(async (req, res) => {
   const populated = await Outfit.findById(outfit._id)
     .populate('top')
     .populate('bottom')
+    .populate('onePiece')
     .populate('layer')
     .populate('shoe')
     .populate('accessories');
@@ -78,6 +82,7 @@ const getMyOutfits = asyncHandler(async (req, res) => {
     .sort({ createdAt: -1 })
     .populate('top')
     .populate('bottom')
+    .populate('onePiece')
     .populate('layer')
     .populate('shoe')
     .populate('accessories');

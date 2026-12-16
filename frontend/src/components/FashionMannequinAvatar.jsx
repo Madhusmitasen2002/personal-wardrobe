@@ -3,6 +3,7 @@ export default function FashionMannequinAvatar({
   skinTone = '#f3c7a2',
   top = null,
   bottom = null,
+  onePiece = null,
   layer = null,
   shoe = null,
   accessory = null,
@@ -15,6 +16,23 @@ export default function FashionMannequinAvatar({
   const shoulderFactor = 0.85 + (proportions.shoulders / 100) * 0.3; // 0.85 to 1.15
   const waistFactor = 0.8 + (proportions.waist / 100) * 0.4;       // 0.8 to 1.2
   const hipFactor = 0.85 + (proportions.hips / 100) * 0.35;        // 0.85 to 1.2
+
+  // Infer garment cut details (sleeves, length, silhouette) from metadata
+  const topMetaText = `${top?.name || ''} ${top?.subcategory || ''} ${(top?.tags || []).join(' ')}`.toLowerCase();
+  const isSleeveless =
+    /\b(tank|camisole|cami|sleeveless|spaghetti|halter|tube|strapless|vest)\b/.test(topMetaText);
+  const isLongSleeve =
+    !isSleeveless &&
+    /\b(long[- ]?sleeve|full[- ]?sleeve|sweater|hoodie|sweatshirt|pullover|cardigan|knitwear|turtleneck|kurta|blazer|jacket|shirt|ribbed|blouse)\b/.test(
+      topMetaText
+    );
+  const isShortSleeve = !isSleeveless && !isLongSleeve;
+  const topBottomY = top?.length === 'cropped' ? 182 : top?.length === 'hip' ? 222 : 205;
+  const isVNeck = /\bv[- ]?neck\b/.test(topMetaText);
+
+  const bottomMetaText = `${bottom?.name || ''} ${bottom?.subcategory || ''} ${(bottom?.tags || []).join(' ')}`.toLowerCase();
+  const isSkirt = /\b(skirt|lehenga|ghagra)\b/.test(bottomMetaText);
+  const isShorts = /\b(shorts|bermuda)\b/.test(bottomMetaText);
 
   // Lighting adjustments
   const skinShadow = adjustBrightness(skinTone, -28);
@@ -140,38 +158,129 @@ export default function FashionMannequinAvatar({
           />
         </g>
 
-        {/* ─── LAYER 1: INNER TOP (Tailored Vector Drape with Garment Color) ─── */}
-        <g id="tailored-top" opacity="0.95">
-          <path
-            d={`M${120 - 40 * shoulderFactor} 105 
-                C${120 - 20 * shoulderFactor} 116, ${120 + 20 * shoulderFactor} 116, ${120 + 40 * shoulderFactor} 105 
-                L${120 + 32 * waistFactor} 205 
-                L${120 - 32 * waistFactor} 205 Z`}
-            fill={top?.color?.hex || (top ? '#ffffff' : '#272738')}
-            stroke="#a855f7"
-            strokeWidth="0.8"
-            strokeOpacity="0.4"
-          />
-        </g>
+        {/* ─── LAYER 1 & 2: EITHER ONE-PIECE SET/DRESS OR SEPARATE TOP + BOTTOM ─── */}
+        {onePiece ? (
+          <g id="tailored-one-piece" opacity="0.96">
+            <path
+              d={`M${120 - 40 * shoulderFactor} 105
+                  C${120 - 20 * shoulderFactor} 116, ${120 + 20 * shoulderFactor} 116, ${120 + 40 * shoulderFactor} 105
+                  L${120 + 34 * waistFactor} 200
+                  L${120 + 46 * hipFactor} 380
+                  L${120 - 46 * hipFactor} 380
+                  L${120 - 34 * waistFactor} 200 Z`}
+              fill={onePiece?.color?.hex || '#a855f7'}
+              stroke="#a855f7"
+              strokeWidth="0.9"
+              strokeOpacity="0.45"
+            />
+          </g>
+        ) : (
+          <>
+            {/* ─── LAYER 1: INNER TOP (Tailored Vector Drape with Sleeves & Neckline) ─── */}
+            <g id="tailored-top" opacity="0.96">
+              {top && isLongSleeve && (
+                <>
+                  {/* Left Long Sleeve */}
+                  <path
+                    d={`M${120 - 46 * shoulderFactor} 104
+                        L${120 - 58 * shoulderFactor} 190
+                        L${120 - 50 * shoulderFactor} 262
+                        L${120 - 43 * shoulderFactor} 262
+                        L${120 - 49 * shoulderFactor} 190
+                        L${120 - 38 * shoulderFactor} 112 Z`}
+                    fill={top?.color?.hex || '#ffffff'}
+                    stroke="#a855f7"
+                    strokeWidth="0.6"
+                    strokeOpacity="0.35"
+                  />
+                  {/* Right Long Sleeve */}
+                  <path
+                    d={`M${120 + 46 * shoulderFactor} 104
+                        L${120 + 58 * shoulderFactor} 190
+                        L${120 + 50 * shoulderFactor} 262
+                        L${120 + 43 * shoulderFactor} 262
+                        L${120 + 49 * shoulderFactor} 190
+                        L${120 + 38 * shoulderFactor} 112 Z`}
+                    fill={top?.color?.hex || '#ffffff'}
+                    stroke="#a855f7"
+                    strokeWidth="0.6"
+                    strokeOpacity="0.35"
+                  />
+                </>
+              )}
+              {top && isShortSleeve && (
+                <>
+                  <path
+                    d={`M${120 - 46 * shoulderFactor} 104
+                        L${120 - 53 * shoulderFactor} 152
+                        L${120 - 43 * shoulderFactor} 154
+                        L${120 - 38 * shoulderFactor} 115 Z`}
+                    fill={top?.color?.hex || '#ffffff'}
+                  />
+                  <path
+                    d={`M${120 + 46 * shoulderFactor} 104
+                        L${120 + 53 * shoulderFactor} 152
+                        L${120 + 43 * shoulderFactor} 154
+                        L${120 + 38 * shoulderFactor} 115 Z`}
+                    fill={top?.color?.hex || '#ffffff'}
+                  />
+                </>
+              )}
+              <path
+                d={
+                  isVNeck
+                    ? `M${120 - 42 * shoulderFactor} 105
+                       L120 132
+                       L${120 + 42 * shoulderFactor} 105
+                       L${120 + 33 * waistFactor} ${topBottomY}
+                       L${120 - 33 * waistFactor} ${topBottomY} Z`
+                    : `M${120 - 42 * shoulderFactor} 105
+                       C${120 - 20 * shoulderFactor} 118, ${120 + 20 * shoulderFactor} 118, ${120 + 42 * shoulderFactor} 105
+                       L${120 + 33 * waistFactor} ${topBottomY}
+                       L${120 - 33 * waistFactor} ${topBottomY} Z`
+                }
+                fill={top?.color?.hex || (top ? '#ffffff' : '#272738')}
+                stroke="#a855f7"
+                strokeWidth="0.8"
+                strokeOpacity="0.4"
+              />
+            </g>
 
-        {/* ─── LAYER 2: BOTTOM (Tailored Vector Trousers with Garment Color) ─── */}
-        <g id="tailored-bottom" opacity="0.95">
-          <path
-            d={`M${120 - 35 * waistFactor} 205 
-                L${120 + 35 * waistFactor} 205 
-                L${120 + 38 * hipFactor} 235 
-                L${120 + 26} 420 
-                L${120 + 12} 420 
-                L120 250 
-                L${120 - 12} 420 
-                L${120 - 26} 420 
-                L${120 - 38 * hipFactor} 235 Z`}
-            fill={bottom?.color?.hex || (bottom ? '#334155' : '#181824')}
-            stroke="#a855f7"
-            strokeWidth="0.8"
-            strokeOpacity="0.4"
-          />
-        </g>
+            {/* ─── LAYER 2: BOTTOM (Pants / Skirt / Shorts Silhouette) ─── */}
+            <g id="tailored-bottom" opacity="0.95">
+              <path
+                d={
+                  isSkirt
+                    ? `M${120 - 34 * waistFactor} 205
+                       L${120 + 34 * waistFactor} 205
+                       L${120 + 48 * hipFactor} 335
+                       L${120 - 48 * hipFactor} 335 Z`
+                    : isShorts
+                    ? `M${120 - 35 * waistFactor} 205
+                       L${120 + 35 * waistFactor} 205
+                       L${120 + 38 * hipFactor} 265
+                       L${120 + 6} 265
+                       L120 242
+                       L${120 - 6} 265
+                       L${120 - 38 * hipFactor} 265 Z`
+                    : `M${120 - 35 * waistFactor} 205 
+                       L${120 + 35 * waistFactor} 205 
+                       L${120 + 38 * hipFactor} 235 
+                       L${120 + 26} 420 
+                       L${120 + 12} 420 
+                       L120 250 
+                       L${120 - 12} 420 
+                       L${120 - 26} 420 
+                       L${120 - 38 * hipFactor} 235 Z`
+                }
+                fill={bottom?.color?.hex || (bottom ? '#334155' : '#181824')}
+                stroke="#a855f7"
+                strokeWidth="0.8"
+                strokeOpacity="0.4"
+              />
+            </g>
+          </>
+        )}
 
         {/* ─── LAYER 3: OUTER LAYER / JACKET (Worn Over Top & Bottom) ─── */}
         {layer && (

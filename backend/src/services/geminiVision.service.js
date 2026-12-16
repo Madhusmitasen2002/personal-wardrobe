@@ -6,15 +6,15 @@ const env = require('../config/env');
  * to automatically identify garment category, subcategory, length, layerType,
  * fabric, color, seasons, formality score, and style tags from garment images.
  */
-async function analyzeGarmentImage(imageBufferOrUrl, mimeType = 'image/jpeg', hintName = '') {
+async function analyzeGarmentImage(imageBufferOrUrl, mimeType = 'image/jpeg', hintName = '', targetCategory = '') {
   const apiKey = env.geminiApiKey;
   const modelName = env.geminiModel || 'gemini-3.5-flash-lite';
 
   if (apiKey) {
     try {
-      const visionResult = await callGeminiVision(apiKey, modelName, imageBufferOrUrl, mimeType, hintName);
+      const visionResult = await callGeminiVision(apiKey, modelName, imageBufferOrUrl, mimeType, hintName, targetCategory);
       if (visionResult) {
-        return normalizeTaggingResult(visionResult, hintName);
+        return normalizeTaggingResult(visionResult, hintName, targetCategory);
       }
     } catch (err) {
       console.warn(`Gemini Vision (${modelName}) failed or timed out: ${err.message}. Using intelligent heuristic classifier.`);
@@ -22,10 +22,10 @@ async function analyzeGarmentImage(imageBufferOrUrl, mimeType = 'image/jpeg', hi
   }
 
   // Resilient heuristic auto-tagger fallback
-  return generateHeuristicTags(hintName);
+  return generateHeuristicTags(hintName, targetCategory);
 }
 
-async function callGeminiVision(apiKey, model, imageBufferOrUrl, mimeType, hintName) {
+async function callGeminiVision(apiKey, model, imageBufferOrUrl, mimeType, hintName, targetCategory = '') {
   let imagePart;
 
   if (Buffer.isBuffer(imageBufferOrUrl)) {
@@ -52,16 +52,20 @@ async function callGeminiVision(apiKey, model, imageBufferOrUrl, mimeType, hintN
     throw new Error('Unsupported image input format');
   }
 
+  const categoryHint = targetCategory
+    ? `\nIMPORTANT TARGET CATEGORY: The user specifically wants details for the "${targetCategory}" item in this image (for example: top = upper garment, bottom = pants/jeans/skirt/palazzo, one_piece = full salwar suit/kurta set/co-ord/dress/saree, layer = jacket/blazer/cardigan/dupatta, shoe = footwear, accessory = bag/belt/jewelry). Analyze ONLY that "${targetCategory}" garment and set "category" to "${targetCategory}".`
+    : '';
+
   const promptText = `
 You are an expert luxury fashion cataloguer and personal stylist.
 Analyze this garment image thoroughly.
-${hintName ? `User file name/hint: "${hintName}"` : ''}
+${hintName ? `User file name/hint: "${hintName}"` : ''}${categoryHint}
 
 Respond ONLY with a valid, clean JSON object matching this exact structure with NO markdown or explanations:
 {
-  "name": "Concise editorial garment title (e.g., 'Tailored Charcoal Wool Blazer')",
-  "category": "One of: top, bottom, layer, shoe, accessory",
-  "subcategory": "One of: t-shirt, shirt, blouse, sweater, hoodie, blazer, coat, jacket, trench_coat, cardigan, jeans, trousers, skirt, shorts, sneakers, boots, loafers, heels, sandals, bag, belt, scarf, hat, jewelry",
+  "name": "Concise editorial garment title (e.g., 'Tailored Charcoal Wool Blazer' or 'Ivory Embroidered Salwar Suit')",
+  "category": "One of: top, bottom, one_piece, layer, shoe, accessory (use one_piece for salwar_suit, kurta_set, coord_set, dress, jumpsuit, saree)",
+  "subcategory": "One of: t-shirt, shirt, blouse, kurta, sweater, hoodie, blazer, coat, jacket, trench_coat, cardigan, dupatta, jeans, trousers, skirt, shorts, palazzo, salwar_suit, kurta_set, coord_set, dress, jumpsuit, saree, sneakers, boots, loafers, heels, sandals, bag, belt, scarf, hat, jewelry",
   "length": "One of: cropped, waist, hip, regular, knee, midi, maxi, ankle, unspecified",
   "layerType": "One of: base, mid, outer, unspecified (Note: coats/jackets/blazers are outer; cardigans/sweaters are mid; shirts/t-shirts are base)",
   "color": {
@@ -72,7 +76,7 @@ Respond ONLY with a valid, clean JSON object matching this exact structure with 
   "fabric": "One of: cotton, linen, wool, cashmere, silk, polyester, denim, leather, nylon, fleece, knit, blend, other",
   "season": ["Array of: spring, summer, fall, winter, all_season"],
   "formality": 5,
-  "tags": ["Array of 3 to 6 style tags, e.g. 'minimalist', 'oversized', 'capsule-essential', 'smart-casual'"]
+  "tags": ["Array of 3 to 6 style tags including sleeve style if top/one_piece (e.g. 'long-sleeve', 'short-sleeve', 'sleeveless', 'minimalist', 'smart-casual')"]
 }
 `;
 
@@ -109,13 +113,16 @@ Respond ONLY with a valid, clean JSON object matching this exact structure with 
   return JSON.parse(cleaned);
 }
 
-function normalizeTaggingResult(raw, fallbackName = '') {
-  const validCategories = ['top', 'bottom', 'layer', 'shoe', 'accessory'];
+function normalizeTaggingResult(raw, fallbackName = '', targetCategory = '') {
+  const validCategories = ['top', 'bottom', 'one_piece', 'layer', 'shoe', 'accessory'];
   const validLengths = ['cropped', 'waist', 'hip', 'regular', 'knee', 'midi', 'maxi', 'ankle', 'unspecified'];
   const validLayerTypes = ['base', 'mid', 'outer', 'unspecified'];
   const validFabrics = ['cotton', 'linen', 'wool', 'cashmere', 'silk', 'polyester', 'denim', 'leather', 'nylon', 'fleece', 'knit', 'blend', 'other'];
 
-  const category = validCategories.includes(raw.category?.toLowerCase())
+  const requestedCat = targetCategory?.toLowerCase();
+  const category = validCategories.includes(requestedCat)
+    ? requestedCat
+    : validCategories.includes(raw.category?.toLowerCase())
     ? raw.category.toLowerCase()
     : 'top';
 
@@ -151,9 +158,9 @@ function normalizeTaggingResult(raw, fallbackName = '') {
   };
 }
 
-function generateHeuristicTags(name = '') {
+function generateHeuristicTags(name = '', targetCategory = '') {
   const lower = name.toLowerCase();
-  let category = 'top';
+  let category = targetCategory || 'top';
   let subcategory = 't-shirt';
   let length = 'regular';
   let layerType = 'base';
@@ -161,7 +168,36 @@ function generateHeuristicTags(name = '') {
   let formality = 5;
   const tags = [];
 
-  if (lower.includes('blazer') || lower.includes('coat') || lower.includes('jacket') || lower.includes('cardigan') || lower.includes('trench')) {
+  if (
+    targetCategory === 'one_piece' ||
+    (!targetCategory &&
+      (lower.includes('salwar') ||
+        lower.includes('coord') ||
+        lower.includes('co-ord') ||
+        lower.includes('dress') ||
+        lower.includes('jumpsuit') ||
+        lower.includes('saree') ||
+        lower.includes('kurta set')))
+  ) {
+    category = 'one_piece';
+    layerType = 'unspecified';
+    if (lower.includes('salwar') || lower.includes('kurta')) {
+      subcategory = 'salwar_suit';
+      length = 'ankle';
+      formality = 7;
+      tags.push('ethnic', 'festive', 'complete-set');
+    } else if (lower.includes('coord') || lower.includes('co-ord')) {
+      subcategory = 'coord_set';
+      length = 'regular';
+      formality = 6;
+      tags.push('co-ord', 'matching-set', 'effortless');
+    } else {
+      subcategory = 'dress';
+      length = 'midi';
+      formality = 6;
+      tags.push('one-piece', 'effortless');
+    }
+  } else if (targetCategory === 'layer' || (!targetCategory && (lower.includes('blazer') || lower.includes('coat') || lower.includes('jacket') || lower.includes('cardigan') || lower.includes('trench') || lower.includes('dupatta')))) {
     category = 'layer';
     layerType = 'outer';
     if (lower.includes('blazer')) {
@@ -180,7 +216,7 @@ function generateHeuristicTags(name = '') {
       formality = 6;
       tags.push('layering', 'versatile');
     }
-  } else if (lower.includes('jean') || lower.includes('pant') || lower.includes('trouser') || lower.includes('skirt') || lower.includes('short')) {
+  } else if (targetCategory === 'bottom' || (!targetCategory && (lower.includes('jean') || lower.includes('pant') || lower.includes('trouser') || lower.includes('skirt') || lower.includes('short') || lower.includes('palazzo')))) {
     category = 'bottom';
     if (lower.includes('skirt')) {
       subcategory = 'skirt';
@@ -203,7 +239,7 @@ function generateHeuristicTags(name = '') {
       formality = 5;
       tags.push('everyday', 'capsule-staple');
     }
-  } else if (lower.includes('shoe') || lower.includes('boot') || lower.includes('sneaker') || lower.includes('heel') || lower.includes('loafer')) {
+  } else if (targetCategory === 'shoe' || (!targetCategory && (lower.includes('shoe') || lower.includes('boot') || lower.includes('sneaker') || lower.includes('heel') || lower.includes('loafer')))) {
     category = 'shoe';
     if (lower.includes('boot')) {
       subcategory = 'boots';
@@ -224,7 +260,7 @@ function generateHeuristicTags(name = '') {
       formality = 4;
       tags.push('comfort', 'streetwear');
     }
-  } else if (lower.includes('bag') || lower.includes('tote') || lower.includes('belt') || lower.includes('scarf') || lower.includes('hat') || lower.includes('jewelry')) {
+  } else if (targetCategory === 'accessory' || (!targetCategory && (lower.includes('bag') || lower.includes('tote') || lower.includes('belt') || lower.includes('scarf') || lower.includes('hat') || lower.includes('jewelry')))) {
     category = 'accessory';
     subcategory = lower.includes('bag') ? 'bag' : lower.includes('belt') ? 'belt' : lower.includes('scarf') ? 'scarf' : 'accessory';
     formality = 6;

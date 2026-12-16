@@ -14,6 +14,7 @@ const stylistOutfitSchema = z.object({
   slots: z.object({
     topId: z.string().nullable().optional().default(null),
     bottomId: z.string().nullable().optional().default(null),
+    onePieceId: z.string().nullable().optional().default(null),
     layerId: z.string().nullable().optional().default(null),
     shoeId: z.string().nullable().optional().default(null),
     accessoryIds: z.array(z.string()).default([]),

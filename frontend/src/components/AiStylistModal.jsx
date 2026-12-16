@@ -113,10 +113,11 @@ export default function AiStylistModal({ isOpen, onClose, onApplyOutfit, onSaveO
       await api.post('/outfits', {
         name: look.outfitName,
         occasion: look.occasion,
-        top: look.top?._id,
-        bottom: look.bottom?._id,
-        layer: look.layer?._id,
-        shoe: look.shoe?._id,
+        top: look.top?._id || null,
+        bottom: look.bottom?._id || null,
+        onePiece: look.onePiece?._id || null,
+        layer: look.layer?._id || null,
+        shoe: look.shoe?._id || null,
         accessories: look.accessories?.map((a) => a._id) || [],
         colorPalette: look.colorPalette,
         formalityScore: look.formalityScore,
@@ -344,20 +345,49 @@ export default function AiStylistModal({ isOpen, onClose, onApplyOutfit, onSaveO
                       )}
                     </div>
 
-                    {/* Clothing thumbnails: 4 slots */}
+                    {/* Clothing thumbnails */}
                     <div className="stylist-card__items">
-                      {/* Top */}
-                      <div className="stylist-item-slot">
-                        <span className="stylist-item-slot__cat">Inner Top</span>
-                        <div className="stylist-item-slot__img-wrap">
-                          {look.top?.imageUrl ? (
-                            <img src={look.top.imageUrl} alt={look.top.name} />
-                          ) : (
-                            <span style={{ color: 'var(--text-muted)', fontSize: '0.75rem' }}>None</span>
-                          )}
+                      {look.onePiece ? (
+                        <div className="stylist-item-slot" style={{ gridColumn: 'span 2' }}>
+                          <span className="stylist-item-slot__cat">Full Set / Dress</span>
+                          <div className="stylist-item-slot__img-wrap">
+                            {look.onePiece?.imageUrl ? (
+                              <img src={look.onePiece.imageUrl} alt={look.onePiece.name} />
+                            ) : (
+                              <span style={{ color: 'var(--text-muted)', fontSize: '0.75rem' }}>None</span>
+                            )}
+                          </div>
+                          <span className="stylist-item-slot__name">{look.onePiece?.name}</span>
                         </div>
-                        <span className="stylist-item-slot__name">{look.top?.name || 'No top'}</span>
-                      </div>
+                      ) : (
+                        <>
+                          {/* Top */}
+                          <div className="stylist-item-slot">
+                            <span className="stylist-item-slot__cat">Inner Top</span>
+                            <div className="stylist-item-slot__img-wrap">
+                              {look.top?.imageUrl ? (
+                                <img src={look.top.imageUrl} alt={look.top.name} />
+                              ) : (
+                                <span style={{ color: 'var(--text-muted)', fontSize: '0.75rem' }}>None</span>
+                              )}
+                            </div>
+                            <span className="stylist-item-slot__name">{look.top?.name || 'No top'}</span>
+                          </div>
+
+                          {/* Bottom */}
+                          <div className="stylist-item-slot">
+                            <span className="stylist-item-slot__cat">Bottom</span>
+                            <div className="stylist-item-slot__img-wrap">
+                              {look.bottom?.imageUrl ? (
+                                <img src={look.bottom.imageUrl} alt={look.bottom.name} />
+                              ) : (
+                                <span style={{ color: 'var(--text-muted)', fontSize: '0.75rem' }}>None</span>
+                              )}
+                            </div>
+                            <span className="stylist-item-slot__name">{look.bottom?.name || 'No bottom'}</span>
+                          </div>
+                        </>
+                      )}
 
                       {/* Outer Layer */}
                       <div className="stylist-item-slot">
@@ -370,19 +400,6 @@ export default function AiStylistModal({ isOpen, onClose, onApplyOutfit, onSaveO
                           )}
                         </div>
                         <span className="stylist-item-slot__name">{look.layer?.name || 'None'}</span>
-                      </div>
-
-                      {/* Bottom */}
-                      <div className="stylist-item-slot">
-                        <span className="stylist-item-slot__cat">Bottom</span>
-                        <div className="stylist-item-slot__img-wrap">
-                          {look.bottom?.imageUrl ? (
-                            <img src={look.bottom.imageUrl} alt={look.bottom.name} />
-                          ) : (
-                            <span style={{ color: 'var(--text-muted)', fontSize: '0.75rem' }}>None</span>
-                          )}
-                        </div>
-                        <span className="stylist-item-slot__name">{look.bottom?.name || 'No bottom'}</span>
                       </div>
 
                       {/* Shoe */}
@@ -401,18 +418,18 @@ export default function AiStylistModal({ isOpen, onClose, onApplyOutfit, onSaveO
 
                     {/* Styling Insights */}
                     <div className="stylist-card__advice">
-                      💡 <strong>Why It Works:</strong> {look.whyItWorks || look.stylingAdvice}
+                      <strong>Why It Works:</strong> {look.whyItWorks || look.stylingAdvice}
                     </div>
 
                     {/* Weather Adaptation Reasoning */}
                     <div className="stylist-card__weather-reason">
-                      🌤️ <strong>Weather Rationale:</strong> {look.weatherAdaptation}
+                      <strong>Weather Rationale:</strong> {look.weatherAdaptation}
                     </div>
 
                     {/* Color Harmony Breakdown */}
                     {look.colorHarmony && (
                       <div className="stylist-card__harmony">
-                        🎨 <strong>Palette Theory:</strong> {look.colorHarmony}
+                        <strong>Palette Theory:</strong> {look.colorHarmony}
                       </div>
                     )}
 
@@ -425,28 +442,28 @@ export default function AiStylistModal({ isOpen, onClose, onApplyOutfit, onSaveO
                           className={`feedback-btn ${feedbackStatus[idx] === 'liked' ? 'feedback-btn--active' : ''}`}
                           onClick={() => handleSendFeedback(look, idx, 'liked')}
                         >
-                          👍 Love
+                          Love
                         </button>
                         <button
                           type="button"
                           className={`feedback-btn ${feedbackStatus[idx] === 'disliked' ? 'feedback-btn--active' : ''}`}
                           onClick={() => handleSendFeedback(look, idx, 'disliked')}
                         >
-                          👎 Dislike
+                          Dislike
                         </button>
                         <button
                           type="button"
                           className={`feedback-btn ${feedbackStatus[idx] === 'too_hot' ? 'feedback-btn--active' : ''}`}
                           onClick={() => handleSendFeedback(look, idx, 'too_hot')}
                         >
-                          🔥 Too Warm
+                          Too Warm
                         </button>
                         <button
                           type="button"
                           className={`feedback-btn ${feedbackStatus[idx] === 'too_formal' ? 'feedback-btn--active' : ''}`}
                           onClick={() => handleSendFeedback(look, idx, 'too_formal')}
                         >
-                          👔 Too Formal
+                          Too Formal
                         </button>
                       </div>
                       {feedbackStatus[idx] && (
@@ -464,7 +481,7 @@ export default function AiStylistModal({ isOpen, onClose, onApplyOutfit, onSaveO
                         onClick={() => handleSaveLook(look, idx)}
                         disabled={savedStatus[idx]}
                       >
-                        {savedStatus[idx] ? '✓ Saved to Looks' : '💾 Save Look'}
+                        {savedStatus[idx] ? '✓ Saved to Looks' : 'Save Look'}
                       </button>
                       <button
                         type="button"
@@ -474,7 +491,7 @@ export default function AiStylistModal({ isOpen, onClose, onApplyOutfit, onSaveO
                           onClose();
                         }}
                       >
-                        👗 Try in Studio & Mannequin ↗
+                        Try in Studio & Mannequin ↗
                       </button>
                     </div>
                   </div>

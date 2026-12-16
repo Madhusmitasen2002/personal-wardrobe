@@ -130,6 +130,7 @@ async function generateStylistOutfits(userId, options = {}) {
 async function callGeminiStylist({ apiKey, model, prompt, occasion, style = '', weather, items, user }) {
   const tops = items.filter((i) => i.category === 'top');
   const bottoms = items.filter((i) => i.category === 'bottom');
+  const onePieces = items.filter((i) => i.category === 'one_piece');
   const layers = items.filter((i) => i.category === 'layer');
   const shoes = items.filter((i) => i.category === 'shoe');
   const accessories = items.filter((i) => i.category === 'accessory');
@@ -169,7 +170,10 @@ ${tops.map(formatItem).join('\n') || '- None'}
 BOTTOMS:
 ${bottoms.map(formatItem).join('\n') || '- None'}
 
-OUTER LAYERS / JACKETS:
+ONE-PIECE / SALWAR / CO-ORDS / DRESSES:
+${onePieces.map(formatItem).join('\n') || '- None'}
+
+OUTER LAYERS / JACKETS / DUPATTAS:
 ${layers.map(formatItem).join('\n') || '- None'}
 
 FOOTWEAR:
@@ -197,8 +201,9 @@ Return ONLY a valid JSON array of 3 objects matching this exact structure:
     "formalityScore": 7,
     "confidenceScore": 92,
     "slots": {
-      "topId": "exact top ID from list",
-      "bottomId": "exact bottom ID from list",
+      "topId": "exact top ID from list (or null if using onePieceId)",
+      "bottomId": "exact bottom ID from list (or null if using onePieceId)",
+      "onePieceId": "exact one_piece ID from list (or null when using top+bottom)",
       "layerId": "exact layer ID from list (or null)",
       "shoeId": "exact shoe ID from list",
       "accessoryIds": ["exact accessory ID (or empty array)"]
@@ -258,21 +263,24 @@ function mapAndVerifyGarmentIds(outfitList, allItems, weather, user) {
   const itemMap = new Map(allItems.map((i) => [String(i._id), i]));
   const tops = allItems.filter((i) => i.category === 'top');
   const bottoms = allItems.filter((i) => i.category === 'bottom');
+  const onePieces = allItems.filter((i) => i.category === 'one_piece');
   const layers = allItems.filter((i) => i.category === 'layer');
   const shoes = allItems.filter((i) => i.category === 'shoe');
   const accessories = allItems.filter((i) => i.category === 'accessory');
 
   return outfitList.map((outfit) => {
-    // 1. Resolve and verify top
-    let top = itemMap.get(String(outfit.slots?.topId)) || null;
-    if (!top && tops.length > 0) {
-      top = tops[0]; // Repair hallucinated ID
-    }
+    let onePiece = itemMap.get(String(outfit.slots?.onePieceId)) || null;
+    let top = onePiece ? null : itemMap.get(String(outfit.slots?.topId)) || null;
+    let bottom = onePiece ? null : itemMap.get(String(outfit.slots?.bottomId)) || null;
 
-    // 2. Resolve and verify bottom
-    let bottom = itemMap.get(String(outfit.slots?.bottomId)) || null;
-    if (!bottom && bottoms.length > 0) {
+    if (!onePiece && !top && tops.length > 0) {
+      top = tops[0];
+    }
+    if (!onePiece && !bottom && bottoms.length > 0) {
       bottom = bottoms[0];
+    }
+    if (!top && !bottom && !onePiece && onePieces.length > 0) {
+      onePiece = onePieces[0];
     }
 
     // 3. Resolve and verify layer
@@ -304,8 +312,8 @@ function mapAndVerifyGarmentIds(outfitList, allItems, weather, user) {
       Array.isArray(outfit.colorPalette) && outfit.colorPalette.length >= 2
         ? outfit.colorPalette
         : [
-            top?.color?.hex || '#1e293b',
-            bottom?.color?.hex || '#475569',
+            onePiece?.color?.hex || top?.color?.hex || '#1e293b',
+            bottom?.color?.hex || layer?.color?.hex || '#475569',
             layer?.color?.hex || shoe?.color?.hex || '#94a3b8',
           ];
 
@@ -317,12 +325,14 @@ function mapAndVerifyGarmentIds(outfitList, allItems, weather, user) {
       slots: {
         topId: top ? String(top._id) : null,
         bottomId: bottom ? String(bottom._id) : null,
+        onePieceId: onePiece ? String(onePiece._id) : null,
         layerId: layer ? String(layer._id) : null,
         shoeId: shoe ? String(shoe._id) : null,
         accessoryIds: accessoryList.map((a) => String(a._id)),
       },
       top,
       bottom,
+      onePiece,
       layer,
       shoe,
       accessories: accessoryList,

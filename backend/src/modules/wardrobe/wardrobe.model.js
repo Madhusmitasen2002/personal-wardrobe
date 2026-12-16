@@ -15,7 +15,7 @@ const wardrobeSchema = new mongoose.Schema(
     },
     category: {
       type: String,
-      enum: ['top', 'bottom', 'layer', 'shoe', 'accessory'],
+      enum: ['top', 'bottom', 'one_piece', 'layer', 'shoe', 'accessory'],
       required: true,
       index: true,
     },
