@@ -1,6 +1,11 @@
 import { useState, useEffect, useCallback } from 'react';
 import api from '../api/axios';
 import LoadingSpinner from './LoadingSpinner';
+import {
+  detectCurrentLocationWeather,
+  getSavedWeatherCity,
+  saveWeatherCity,
+} from '../utils/locationWeather';
 import './AiStylistModal.css';
 
 const OCCASIONS = [
@@ -25,9 +30,10 @@ export default function AiStylistModal({ isOpen, onClose, onApplyOutfit, onSaveO
   const [selectedOccasion, setSelectedOccasion] = useState(OCCASIONS[0]);
   const [selectedStyle, setSelectedStyle] = useState(STYLES[0]);
   const [customPrompt, setCustomPrompt] = useState(OCCASIONS[0].prompt);
-  const [city, setCity] = useState('Tinsukia');
+  const [city, setCity] = useState(() => getSavedWeatherCity('Tinsukia'));
   const [weather, setWeather] = useState(null);
   const [loadingWeather, setLoadingWeather] = useState(false);
+  const [weatherError, setWeatherError] = useState('');
 
   const [loading, setLoading] = useState(false);
   const [recommendations, setRecommendations] = useState([]);
@@ -40,15 +46,37 @@ export default function AiStylistModal({ isOpen, onClose, onApplyOutfit, onSaveO
 
   const fetchWeather = useCallback(async (cityName) => {
     setLoadingWeather(true);
+    setWeatherError('');
     try {
       const res = await api.get(`/weather?city=${encodeURIComponent(cityName)}`);
       setWeather(res.data.data);
+      saveWeatherCity(res.data.data?.city || cityName);
     } catch (err) {
-      console.warn('Weather fetch error:', err);
+      setWeatherError(err.response?.data?.message || `Could not find "${cityName}"`);
     } finally {
       setLoadingWeather(false);
     }
   }, []);
+
+  const handleLocateCity = async () => {
+    setLoadingWeather(true);
+    setWeatherError('');
+    try {
+      const result = await detectCurrentLocationWeather();
+      if (result.weather) {
+        setWeather(result.weather);
+        if (result.weather.city) {
+          setCity(result.weather.city);
+          saveWeatherCity(result.weather.city);
+        }
+      }
+      if (result.notice) setWeatherError(result.notice);
+    } catch (err) {
+      setWeatherError(err.response?.data?.message || 'Location detection failed');
+    } finally {
+      setLoadingWeather(false);
+    }
+  };
 
   // Fetch initial live weather on modal open
   useEffect(() => {
@@ -191,7 +219,8 @@ export default function AiStylistModal({ isOpen, onClose, onApplyOutfit, onSaveO
                 {weather?.city ? `${weather.city} · ` : ''}{weather ? `${weather.temp}°C` : '22°C'} · {weather?.conditionLabel || 'Pleasant'}
               </span>
               <span className="stylist-weather-details">
-                Feels like {weather ? `${weather.feelsLike}°C` : '22°C'} · Humidity {weather?.humidity || 50}% · UV {weather?.uvIndex || 3}
+                {weatherError ||
+                  `Feels like ${weather ? `${weather.feelsLike}°C` : '22°C'} · Humidity ${weather?.humidity || 50}% · UV ${weather?.uvIndex || 3}`}
               </span>
             </div>
           </div>
@@ -213,6 +242,15 @@ export default function AiStylistModal({ isOpen, onClose, onApplyOutfit, onSaveO
               disabled={loadingWeather}
             >
               {loadingWeather ? '...' : 'Update'}
+            </button>
+            <button
+              type="button"
+              className="stylist-city-btn"
+              onClick={handleLocateCity}
+              disabled={loadingWeather}
+              title="Detect my current location"
+            >
+              Locate
             </button>
           </div>
         </div>

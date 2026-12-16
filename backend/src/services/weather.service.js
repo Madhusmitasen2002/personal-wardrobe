@@ -1,3 +1,5 @@
+const ApiError = require('../utils/ApiError');
+
 /**
  * Live Weather Service using Open-Meteo (100% Free, No API key required)
  * Provides real-time temperature, feels-like, precipitation, UV, humidity, wind, and conditions.
@@ -28,9 +30,110 @@ const WEATHER_CODE_MAP = {
   95: { label: 'Thunderstorm', icon: '⚡', condition: 'Thunderstorm' },
 };
 
+async function reverseGeocodeCoords(lat, lon) {
+  try {
+    const url = `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${encodeURIComponent(lat)}&longitude=${encodeURIComponent(lon)}&localityLanguage=en`;
+    const res = await fetch(url);
+    if (!res.ok) return null;
+    const data = await res.json();
+    const locality = data.city || data.locality || data.principalSubdivision;
+    if (!locality) return null;
+    return data.countryCode ? `${locality}, ${data.countryCode}` : locality;
+  } catch {
+    return null;
+  }
+}
+
+async function geocodeCityName(rawQuery) {
+  const query = String(rawQuery || '').trim();
+  if (!query) return null;
+
+  const parts = query.split(',').map((p) => p.trim()).filter(Boolean);
+  const primaryPlace = parts[0] || query;
+  const filterHints = parts.slice(1).map((p) => p.toLowerCase());
+
+  // 1. Open-Meteo geocoder (search base place name, then filter by country/state hint)
+  try {
+    const geoRes = await fetch(
+      `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(primaryPlace)}&count=10&language=en&format=json`
+    );
+    if (geoRes.ok) {
+      const geoData = await geoRes.json();
+      const results = geoData.results || [];
+      if (results.length > 0) {
+        let picked = null;
+        if (filterHints.length > 0) {
+          picked = results.find((r) => {
+            const fields = [r.country, r.country_code, r.admin1, r.admin2]
+              .filter(Boolean)
+              .map((v) => String(v).toLowerCase());
+            return filterHints.every((hint) =>
+              fields.some((f) => f === hint || f.includes(hint))
+            );
+          });
+        } else {
+          picked = results[0];
+        }
+
+        if (picked) {
+          return {
+            latitude: picked.latitude,
+            longitude: picked.longitude,
+            cityName: `${picked.name}${picked.country_code ? `, ${picked.country_code}` : ''}`,
+          };
+        }
+      }
+    }
+  } catch (err) {
+    console.warn('Open-Meteo geocoding error:', err.message);
+  }
+
+  // 2. Nominatim fallback (handles small towns/villages and "Town, Country" queries like "Gelling, India")
+  try {
+    const nomRes = await fetch(
+      `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(query)}&format=jsonv2&addressdetails=1&limit=3`,
+      { headers: { 'User-Agent': 'MaddiesClosetWardrobe/1.0' } }
+    );
+    if (nomRes.ok) {
+      const nomData = await nomRes.json();
+      if (Array.isArray(nomData) && nomData.length > 0) {
+        const hit = nomData[0];
+        const lat = parseFloat(hit.lat);
+        const lon = parseFloat(hit.lon);
+        if (Number.isFinite(lat) && Number.isFinite(lon)) {
+          const addr = hit.address || {};
+          const place =
+            addr.city ||
+            addr.town ||
+            addr.village ||
+            addr.hamlet ||
+            addr.suburb ||
+            addr.county ||
+            addr.state_district ||
+            primaryPlace;
+          const cc = addr.country_code ? String(addr.country_code).toUpperCase() : '';
+          return {
+            latitude: lat,
+            longitude: lon,
+            cityName: `${place}${cc ? `, ${cc}` : ''}`,
+          };
+        }
+      }
+    }
+  } catch (err) {
+    console.warn('Nominatim geocoding error:', err.message);
+  }
+
+  return null;
+}
+
 async function getLiveWeather(options = {}) {
-  const { city = 'New York', lat, lon } = options;
-  const cacheKey = lat && lon ? `${lat.toFixed(2)},${lon.toFixed(2)}` : city.toLowerCase();
+  const { city = '', lat, lon } = options;
+  const hasCoords = Number.isFinite(lat) && Number.isFinite(lon);
+  const trimmedCity = String(city || '').trim();
+  const cacheKey = hasCoords
+    ? `${lat.toFixed(2)},${lon.toFixed(2)}`
+    : (trimmedCity || 'new york').toLowerCase();
 
   const cached = weatherCache.get(cacheKey);
   if (cached && Date.now() - cached.timestamp < CACHE_TTL_MS) {
@@ -40,25 +143,32 @@ async function getLiveWeather(options = {}) {
   try {
     let latitude = lat;
     let longitude = lon;
-    let cityName = city;
+    let cityName = trimmedCity;
 
-    // If lat/lon not provided, geocode city name
-    if (!latitude || !longitude) {
-      const geoRes = await fetch(
-        `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(city)}&count=1&language=en&format=json`
-      );
-      if (geoRes.ok) {
-        const geoData = await geoRes.json();
-        if (geoData.results && geoData.results.length > 0) {
-          latitude = geoData.results[0].latitude;
-          longitude = geoData.results[0].longitude;
-          cityName = `${geoData.results[0].name}, ${geoData.results[0].country_code || ''}`.trim();
-        }
+    // Reverse-geocode GPS coordinates to a real city name when coordinates are provided
+    if (hasCoords && (!cityName || cityName === 'New York' || cityName === 'Your Location')) {
+      const resolvedCity = await reverseGeocodeCoords(latitude, longitude);
+      cityName = resolvedCity || `Location (${latitude.toFixed(2)}, ${longitude.toFixed(2)})`;
+    }
+
+    // If lat/lon not provided, geocode city/town name
+    if (!hasCoords) {
+      const targetQuery = trimmedCity || 'New York';
+      const resolved = await geocodeCityName(targetQuery);
+      if (resolved) {
+        latitude = resolved.latitude;
+        longitude = resolved.longitude;
+        cityName = resolved.cityName;
+      } else if (trimmedCity) {
+        throw new ApiError(
+          404,
+          `Could not find location "${trimmedCity}". Check spelling or try a nearby town/district.`
+        );
       }
     }
 
-    // Default to New York if coordinates could not be resolved
-    if (!latitude || !longitude) {
+    // Default to New York only when no city query or coordinates were given
+    if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) {
       latitude = 40.7128;
       longitude = -74.006;
       cityName = 'New York, US';
@@ -107,6 +217,7 @@ async function getLiveWeather(options = {}) {
     weatherCache.set(cacheKey, { timestamp: Date.now(), data: weatherPayload });
     return weatherPayload;
   } catch (err) {
+    if (err instanceof ApiError) throw err;
     console.warn('Weather fetch error, using resilient fallback:', err.message);
     const fallback = {
       city: city || 'Local Climate',
@@ -132,6 +243,42 @@ async function getLiveWeather(options = {}) {
   }
 }
 
+async function getWeatherByIp(clientIp = '') {
+  try {
+    const cleanIp = String(clientIp).replace(/^::ffff:/, '').trim();
+    const isPrivate =
+      !cleanIp ||
+      cleanIp === '127.0.0.1' ||
+      cleanIp === '::1' ||
+      cleanIp.startsWith('10.') ||
+      cleanIp.startsWith('192.168.') ||
+      /^172\.(1[6-9]|2\d|3[0-1])\./.test(cleanIp);
+
+    const lookupUrl = isPrivate
+      ? 'https://ipwho.is/'
+      : `https://ipwho.is/${encodeURIComponent(cleanIp)}`;
+    const res = await fetch(lookupUrl);
+    if (res.ok) {
+      const geo = await res.json();
+      if (geo && geo.success !== false && Number.isFinite(geo.latitude) && Number.isFinite(geo.longitude)) {
+        const label = geo.city
+          ? `${geo.city}${geo.country_code ? `, ${geo.country_code}` : ''}`
+          : '';
+        const weather = await getLiveWeather({
+          city: label,
+          lat: geo.latitude,
+          lon: geo.longitude,
+        });
+        return { ...weather, source: 'ip' };
+      }
+    }
+  } catch (err) {
+    console.warn('IP geolocation fallback failed:', err.message);
+  }
+  return await getLiveWeather({ city: 'Tinsukia' });
+}
+
 module.exports = {
   getLiveWeather,
+  getWeatherByIp,
 };

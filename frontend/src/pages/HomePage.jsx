@@ -1,7 +1,12 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import api from '../api/axios';
+import {
+  detectCurrentLocationWeather,
+  getSavedWeatherCity,
+  saveWeatherCity,
+} from '../utils/locationWeather';
 import './HomePage.css';
 
 const PRESET_CITIES = ['Tinsukia', 'Guwahati', 'Delhi', 'Mumbai', 'London', 'Paris'];
@@ -39,23 +44,36 @@ const CORE_PILLARS = [
 
 export default function HomePage() {
   const { isAuthenticated } = useAuth();
-  const [city, setCity] = useState('Tinsukia');
+  const skipNextCityFetchRef = useRef(false);
+  const [city, setCity] = useState(() => getSavedWeatherCity('Tinsukia'));
   const [cityInput, setCityInput] = useState('');
   const [weather, setWeather] = useState(null);
   const [loadingWeather, setLoadingWeather] = useState(true);
+  const [locationNotice, setLocationNotice] = useState('');
 
-  // Fetch weather by city name
+  // Fetch weather by city name (skipped when GPS/IP detection just populated weather directly)
   useEffect(() => {
+    if (skipNextCityFetchRef.current) {
+      skipNextCityFetchRef.current = false;
+      return;
+    }
+
     let cancelled = false;
     api
       .get(`/weather?city=${encodeURIComponent(city)}`)
       .then((res) => {
         if (!cancelled && res.data?.data) {
           setWeather(res.data.data);
+          setLocationNotice('');
+          saveWeatherCity(res.data.data.city || city);
         }
       })
       .catch((err) => {
-        console.warn('Weather fetch error:', err);
+        if (!cancelled) {
+          setLocationNotice(
+            err.response?.data?.message || `Could not find weather for "${city}".`
+          );
+        }
       })
       .finally(() => {
         if (!cancelled) setLoadingWeather(false);
@@ -70,40 +88,36 @@ export default function HomePage() {
     e.preventDefault();
     const trimmed = cityInput.trim();
     if (trimmed) {
+      setLocationNotice('');
       setLoadingWeather(true);
       setCity(trimmed);
       setCityInput('');
     }
   };
 
-  // Auto-detect location via browser GPS
-  const handleDetectLocation = () => {
-    if (!navigator.geolocation) {
-      alert('Location is not supported by your browser');
-      return;
-    }
+  // Auto-detect location via browser GPS with clean IP fallback
+  const handleDetectLocation = async () => {
     setLoadingWeather(true);
-    navigator.geolocation.getCurrentPosition(
-      async (pos) => {
-        try {
-          const { latitude, longitude } = pos.coords;
-          const res = await api.get(`/weather?lat=${latitude}&lon=${longitude}`);
-          if (res.data?.data) {
-            setWeather(res.data.data);
-            setCity(res.data.data.city || 'Your Location');
-          }
-        } catch (err) {
-          console.warn('Geolocation weather error:', err);
-        } finally {
-          setLoadingWeather(false);
+    setLocationNotice('');
+    try {
+      const result = await detectCurrentLocationWeather();
+      if (result.weather) {
+        skipNextCityFetchRef.current = true;
+        setWeather(result.weather);
+        if (result.weather.city) {
+          setCity(result.weather.city);
+          saveWeatherCity(result.weather.city);
         }
-      },
-      (err) => {
-        console.warn('Location permission denied or unavailable:', err);
-        setLoadingWeather(false);
-      },
-      { timeout: 8000 }
-    );
+      }
+      if (result.notice) {
+        setLocationNotice(result.notice);
+      }
+    } catch (err) {
+      console.warn('Location detection error:', err);
+      setLocationNotice('Could not detect location automatically. Please search your city.');
+    } finally {
+      setLoadingWeather(false);
+    }
   };
 
   // Compute daily weather-ready recommendation
@@ -183,6 +197,7 @@ export default function HomePage() {
                       type="button"
                       className={`city-pill ${city.toLowerCase() === c.toLowerCase() ? 'city-pill--active' : ''}`}
                       onClick={() => {
+                        setLocationNotice('');
                         setLoadingWeather(true);
                         setCity(c);
                       }}
@@ -257,6 +272,11 @@ export default function HomePage() {
                 </Link>
               </div>
             </div>
+            {locationNotice && (
+              <p style={{ marginTop: 10, fontSize: '0.78rem', color: 'var(--text-muted)' }}>
+                {locationNotice}
+              </p>
+            )}
           </div>
         </div>
       </section>
