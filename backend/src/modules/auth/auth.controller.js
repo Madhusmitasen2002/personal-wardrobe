@@ -17,6 +17,7 @@ const register = asyncHandler(async (req, res) => {
       {
         user: result.user,
         accessToken: result.accessToken,
+        refreshToken: result.refreshToken,
       },
       'Registered successfully'
     )
@@ -38,20 +39,25 @@ const login = asyncHandler(async (req, res) => {
 
   res.cookie('refreshToken', result.refreshToken, refreshTokenCookieOptions);
   return res.status(200).json(
-    new ApiResponse(200, { user: result.user, accessToken: result.accessToken }, 'Login successful')
+    new ApiResponse(
+      200,
+      { user: result.user, accessToken: result.accessToken, refreshToken: result.refreshToken },
+      'Login successful'
+    )
   );
 });
 const refresh = asyncHandler(async (req, res) => {
-  const { refreshToken: incomingRefreshToken } = req.cookies || {};
+  // Prefer httpOnly cookie; fall back to request body for privacy browsers (Brave) & mobile WebView APKs
+  const incomingRefreshToken = req.cookies?.refreshToken || req.body?.refreshToken;
   if (!incomingRefreshToken) {
-    throw new ApiError(401, 'Refresh token missing in cookies');
+    throw new ApiError(401, 'Refresh token missing');
   }
 
   const { accessToken, refreshToken } = await service.refreshAccessToken(incomingRefreshToken);
   res.cookie('refreshToken', refreshToken, refreshTokenCookieOptions);
 
   return res.status(200).json(
-    new ApiResponse(200, { accessToken }, 'Access token refreshed successfully')
+    new ApiResponse(200, { accessToken, refreshToken }, 'Access token refreshed successfully')
   );
 });
 
@@ -202,7 +208,11 @@ const verifyMfaLogin = asyncHandler(async (req, res) => {
   const result = await service.verifyMfaLogin({ mfaToken, code, backupCode });
   res.cookie('refreshToken', result.refreshToken, refreshTokenCookieOptions);
   return res.status(200).json(
-    new ApiResponse(200, { user: result.user, accessToken: result.accessToken }, 'MFA login successful')
+    new ApiResponse(
+      200,
+      { user: result.user, accessToken: result.accessToken, refreshToken: result.refreshToken },
+      'MFA login successful'
+    )
   );
 });
 
@@ -228,7 +238,11 @@ const googleLogin = asyncHandler(async (req, res) => {
 
   res.cookie('refreshToken', result.refreshToken, refreshTokenCookieOptions);
   return res.status(200).json(
-    new ApiResponse(200, { user: result.user, accessToken: result.accessToken }, 'Google login successful')
+    new ApiResponse(
+      200,
+      { user: result.user, accessToken: result.accessToken, refreshToken: result.refreshToken },
+      'Google login successful'
+    )
   );
 });
 

@@ -18,8 +18,11 @@ export function AuthProvider({ children }) {
   const [accessToken, setAccessToken] = useState(() => localStorage.getItem('accessToken'));
   const loading = false;
 
-  const persistAuth = useCallback((userData, token) => {
+  const persistAuth = useCallback((userData, token, refreshToken) => {
     localStorage.setItem('accessToken', token);
+    if (refreshToken) {
+      localStorage.setItem('refreshToken', refreshToken);
+    }
     localStorage.setItem('user', JSON.stringify(userData));
     setAccessToken(token);
     setUser(userData);
@@ -31,7 +34,7 @@ export function AuthProvider({ children }) {
     if (data?.mfaRequired) {
       return { mfaRequired: true, mfaToken: data.mfaToken };
     }
-    persistAuth(data.user, data.accessToken);
+    persistAuth(data.user, data.accessToken, data.refreshToken);
     return res.data;
   }, [persistAuth]);
 
@@ -41,21 +44,21 @@ export function AuthProvider({ children }) {
     if (data?.mfaRequired) {
       return { mfaRequired: true, mfaToken: data.mfaToken };
     }
-    persistAuth(data.user, data.accessToken);
+    persistAuth(data.user, data.accessToken, data.refreshToken);
     return res.data;
   }, [persistAuth]);
 
   const verifyMfaLogin = useCallback(async (mfaToken, { code, backupCode }) => {
     const res = await api.post('/auth/mfa/verify-login', { mfaToken, code, backupCode });
-    const { user: userData, accessToken: token } = res.data.data;
-    persistAuth(userData, token);
+    const { user: userData, accessToken: token, refreshToken } = res.data.data;
+    persistAuth(userData, token, refreshToken);
     return res.data;
   }, [persistAuth]);
 
   const register = useCallback(async (displayName, email, password) => {
     const res = await api.post('/auth/register', { displayName, email, password });
-    const { user: userData, accessToken: token } = res.data.data;
-    persistAuth(userData, token);
+    const { user: userData, accessToken: token, refreshToken } = res.data.data;
+    persistAuth(userData, token, refreshToken);
     return res.data;
   }, [persistAuth]);
 
@@ -66,6 +69,7 @@ export function AuthProvider({ children }) {
       // Clear local auth even if server session already expired
     } finally {
       localStorage.removeItem('accessToken');
+      localStorage.removeItem('refreshToken');
       localStorage.removeItem('user');
       setAccessToken(null);
       setUser(null);

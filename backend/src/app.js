@@ -4,6 +4,7 @@ const helmet = require('helmet');
 const morgan = require('morgan');
 const cookieParser = require('cookie-parser');
 const mongoose = require('mongoose');
+const { ensureDBConnected } = require('./config/db');
 
 const env = require('./config/env');
 
@@ -74,7 +75,7 @@ app.get('/', (req, res) => {
 app.get('/api/health', async (req, res) => {
   try {
     if (mongoose.connection.readyState !== 1) {
-      return res.status(503).json({ success: false, db: 'disconnected' });
+      await ensureDBConnected();
     }
     await mongoose.connection.db.admin().ping();
     return res.status(200).json({ success: true, db: 'connected' });

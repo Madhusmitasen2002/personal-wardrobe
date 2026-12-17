@@ -32,4 +32,20 @@ const connectDB = async () => {
   }
 };
 
+let reconnectPromise = null;
+
+const ensureDBConnected = async () => {
+  if (mongoose.connection.readyState === 1) return true;
+  if (!reconnectPromise) {
+    reconnectPromise = mongoose
+      .connect(env.mongoUri, { serverSelectionTimeoutMS: 5000 })
+      .finally(() => {
+        reconnectPromise = null;
+      });
+  }
+  await reconnectPromise;
+  return mongoose.connection.readyState === 1;
+};
+
 module.exports = connectDB;
+module.exports.ensureDBConnected = ensureDBConnected;

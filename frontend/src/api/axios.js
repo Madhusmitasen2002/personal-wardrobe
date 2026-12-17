@@ -50,16 +50,23 @@ api.interceptors.response.use(
 
       try {
         if (!refreshPromise) {
-          refreshPromise = api.post('/auth/refresh').finally(() => {
-            refreshPromise = null;
-          });
+          const storedRefreshToken = localStorage.getItem('refreshToken');
+          refreshPromise = api
+            .post('/auth/refresh', storedRefreshToken ? { refreshToken: storedRefreshToken } : {})
+            .finally(() => {
+              refreshPromise = null;
+            });
         }
 
         const refreshRes = await refreshPromise;
         const newAccessToken = refreshRes.data?.data?.accessToken;
+        const newRefreshToken = refreshRes.data?.data?.refreshToken;
 
         if (newAccessToken) {
           localStorage.setItem('accessToken', newAccessToken);
+          if (newRefreshToken) {
+            localStorage.setItem('refreshToken', newRefreshToken);
+          }
           originalRequest.headers.Authorization = `Bearer ${newAccessToken}`;
           return api(originalRequest);
         }
@@ -75,6 +82,7 @@ api.interceptors.response.use(
       !requestUrl.includes('/auth/mfa/verify-login')
     ) {
       localStorage.removeItem('accessToken');
+      localStorage.removeItem('refreshToken');
       localStorage.removeItem('user');
       if (
         !window.location.pathname.includes('/login') &&
