@@ -26,6 +26,17 @@ const analyze = asyncHandler(async (req, res) => {
     .json(new ApiResponse(200, result, 'Garment analyzed and auto-tagged successfully'));
 });
 
+const analyzeMulti = asyncHandler(async (req, res) => {
+  const pieces = await service.analyzeMulti(
+    req.file,
+    req.body.hintName || req.file?.originalname
+  );
+
+  return res
+    .status(200)
+    .json(new ApiResponse(200, pieces, 'Outfit garments detected successfully'));
+});
+
 const getMyItems = asyncHandler(async (req, res) => {
   const items = await service.getMyItems(req.user.userId);
   return res
@@ -67,6 +78,7 @@ const deleteItem = asyncHandler(async (req, res) => {
 module.exports = {
   upload,
   analyze,
+  analyzeMulti,
   getMyItems,
   getItem,
   updateItem,

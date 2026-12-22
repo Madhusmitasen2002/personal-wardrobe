@@ -493,3 +493,137 @@
   justify-content: center;
   flex-wrap: wrap;
 }
+
+/* ─── Mode Switcher & Batch Multi-Photo Grid ─── */
+.upload-mode-tabs {
+  display: inline-flex;
+  gap: 6px;
+  padding: 5px;
+  margin-top: 16px;
+  border-radius: var(--radius-full);
+  background: var(--bg-card);
+  border: 1px solid var(--border-primary);
+}
+.upload-mode-tab {
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 0.85rem;
+  font-weight: 600;
+  padding: 8px 16px;
+  border-radius: var(--radius-full);
+  cursor: pointer;
+  transition: all var(--transition-fast);
+}
+.upload-mode-tab--active {
+  background: var(--text-primary);
+  color: #fff;
+}
+
+.batch-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 16px;
+  margin-top: 20px;
+}
+.batch-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border-primary);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+.batch-card--saved {
+  border-color: var(--success);
+}
+.batch-card__img-wrap {
+  position: relative;
+  height: 220px;
+  background: rgba(0, 0, 0, 0.25);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+.batch-card__img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.batch-card__overlay {
+  position: absolute;
+  inset: 0;
+  background: rgba(10, 10, 15, 0.78);
+  color: #fff;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  padding: 12px;
+  text-align: center;
+}
+.batch-card__top-actions {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  right: 8px;
+  display: flex;
+  justify-content: space-between;
+  pointer-events: none;
+}
+.batch-card__top-actions button {
+  pointer-events: auto;
+}
+.batch-card__toggle-pill {
+  position: absolute;
+  bottom: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 4px;
+  background: rgba(17, 17, 24, 0.88);
+  padding: 3px;
+  border-radius: var(--radius-full);
+}
+.batch-card__fields {
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.batch-card__meta-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.batch-card__status-tag {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+.batch-card__error {
+  font-size: 0.75rem;
+  color: var(--error);
+}
+.batch-footer {
+  margin-top: 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  align-items: stretch;
+}
+.batch-footer__msg {
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: var(--success);
+}
+.batch-footer__actions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}

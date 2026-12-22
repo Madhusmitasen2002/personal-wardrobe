@@ -2,7 +2,7 @@ const repository = require('./wardrobe.repository');
 const cloudinary = require('../../config/cloudinary');
 const streamifier = require('streamifier');
 const ApiError = require('../../utils/ApiError');
-const { analyzeGarmentImage } = require('../../services/geminiVision.service');
+const { analyzeGarmentImage, analyzeOutfitPieces } = require('../../services/geminiVision.service');
 const { invalidateUserStylistCache } = require('../outfit/stylist.service');
 
 const upload = (userId, file, body) => {
@@ -84,6 +84,13 @@ const analyze = async (file, hintName = '', targetCategory = '') => {
   return await analyzeGarmentImage(file.buffer, file.mimetype, hintName, targetCategory);
 };
 
+const analyzeMulti = async (file, hintName = '') => {
+  if (!file) {
+    throw new ApiError(400, 'Image file is required for analysis');
+  }
+  return await analyzeOutfitPieces(file.buffer, file.mimetype, hintName);
+};
+
 const getMyItems = async (userId) => {
   return await repository.getItemsByUser(userId);
 };
@@ -127,6 +134,7 @@ const deleteItem = async (itemId, userId) => {
 module.exports = {
   upload,
   analyze,
+  analyzeMulti,
   getMyItems,
   getItem,
   updateItem,

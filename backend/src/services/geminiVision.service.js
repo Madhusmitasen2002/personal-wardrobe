@@ -25,32 +25,60 @@ async function analyzeGarmentImage(imageBufferOrUrl, mimeType = 'image/jpeg', hi
   return generateHeuristicTags(hintName, targetCategory);
 }
 
-async function callGeminiVision(apiKey, model, imageBufferOrUrl, mimeType, hintName, targetCategory = '') {
-  let imagePart;
-
+async function buildGeminiImagePart(imageBufferOrUrl, mimeType = 'image/jpeg') {
   if (Buffer.isBuffer(imageBufferOrUrl)) {
-    imagePart = {
+    return {
       inlineData: {
         data: imageBufferOrUrl.toString('base64'),
         mimeType: mimeType || 'image/jpeg',
       },
     };
-  } else if (typeof imageBufferOrUrl === 'string' && imageBufferOrUrl.startsWith('http')) {
-    // Fetch image to send base64 to Gemini
+  }
+  if (typeof imageBufferOrUrl === 'string' && imageBufferOrUrl.startsWith('http')) {
     const res = await fetch(imageBufferOrUrl);
     if (!res.ok) throw new Error(`Could not fetch image from URL: ${res.status}`);
     const arrayBuffer = await res.arrayBuffer();
     const buffer = Buffer.from(arrayBuffer);
     const contentType = res.headers.get('content-type') || mimeType || 'image/jpeg';
-    imagePart = {
+    return {
       inlineData: {
         data: buffer.toString('base64'),
         mimeType: contentType,
       },
     };
-  } else {
-    throw new Error('Unsupported image input format');
   }
+  throw new Error('Unsupported image input format');
+}
+
+async function callGeminiJson(apiKey, model, promptText, imagePart) {
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
+  const response = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      contents: [{ parts: [{ text: promptText }, imagePart] }],
+      generationConfig: {
+        temperature: 0.2,
+        responseMimeType: 'application/json',
+      },
+    }),
+  });
+
+  if (!response.ok) {
+    const errorText = await response.text();
+    throw new Error(`Gemini API error ${response.status}: ${errorText}`);
+  }
+
+  const data = await response.json();
+  const rawText = data.candidates?.[0]?.content?.parts?.[0]?.text;
+  if (!rawText) return null;
+
+  const cleaned = rawText.replace(/```json/g, '').replace(/```/g, '').trim();
+  return JSON.parse(cleaned);
+}
+
+async function callGeminiVision(apiKey, model, imageBufferOrUrl, mimeType, hintName, targetCategory = '') {
+  const imagePart = await buildGeminiImagePart(imageBufferOrUrl, mimeType);
 
   const categoryHint = targetCategory
     ? `\nIMPORTANT TARGET CATEGORY: The user specifically wants details for the "${targetCategory}" item in this image (for example: top = upper garment, bottom = pants/jeans/skirt/palazzo, one_piece = full salwar suit/kurta set/co-ord/dress/saree, layer = jacket/blazer/cardigan/dupatta, shoe = footwear, accessory = bag/belt/jewelry). Analyze ONLY that "${targetCategory}" garment and set "category" to "${targetCategory}".`
@@ -80,37 +108,77 @@ Respond ONLY with a valid, clean JSON object matching this exact structure with 
 }
 `;
 
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
-  const response = await fetch(url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      contents: [
-        {
-          parts: [
-            { text: promptText },
-            imagePart,
-          ],
-        },
-      ],
-      generationConfig: {
-        temperature: 0.2,
-        responseMimeType: 'application/json',
-      },
-    }),
-  });
+  return await callGeminiJson(apiKey, model, promptText, imagePart);
+}
 
-  if (!response.ok) {
-    const errorText = await response.text();
-    throw new Error(`Gemini API error ${response.status}: ${errorText}`);
+function normalizeBoundingBox(box) {
+  if (!Array.isArray(box) || box.length !== 4) return null;
+  const nums = box.map(Number);
+  if (nums.some((n) => !Number.isFinite(n))) return null;
+  const ymin = Math.max(0, Math.min(999, Math.round(nums[0])));
+  const xmin = Math.max(0, Math.min(999, Math.round(nums[1])));
+  const ymax = Math.max(1, Math.min(1000, Math.round(nums[2])));
+  const xmax = Math.max(1, Math.min(1000, Math.round(nums[3])));
+  // Ignore degenerate or tiny regions under 4% of image dimension
+  if (ymax - ymin < 40 || xmax - xmin < 40) return null;
+  return [ymin, xmin, ymax, xmax];
+}
+
+async function analyzeOutfitPieces(imageBufferOrUrl, mimeType = 'image/jpeg', hintName = '') {
+  const apiKey = env.geminiApiKey;
+  const modelName = env.geminiModel || 'gemini-3.5-flash-lite';
+
+  if (apiKey) {
+    try {
+      const imagePart = await buildGeminiImagePart(imageBufferOrUrl, mimeType);
+      const promptText = `
+You are a fashion computer-vision detector for a digital wardrobe app.
+Detect EVERY clearly visible wearable garment in this image so each piece can be cropped into its own 2D catalog item.
+${hintName ? `File hint: "${hintName}"` : ''}
+
+RULES:
+- If the image shows a single garment (or flat-lay), return an array with 1 object covering that garment.
+- If the image shows a full outfit worn by a person, detect distinct garments separately (e.g. outer layer/jacket, top, bottom, shoe, or bag) up to 5 items. Do NOT include face, hair, or background objects.
+- If wearing a matching ethnic/one-piece outfit meant to be saved together (salwar_suit, kurta_set, coord_set, dress, saree, jumpsuit), return it as one "one_piece" item (plus separate outerwear/shoes if clearly visible).
+- "box_2d" MUST be [ymin, xmin, ymax, xmax] integers normalized to 0..1000 tightly bounding ONLY that garment piece.
+
+Respond ONLY with a valid JSON array (no markdown):
+[
+  {
+    "name": "Concise garment title (e.g. 'Black Ribbed Long-Sleeve Top')",
+    "category": "top | bottom | one_piece | layer | shoe | accessory",
+    "subcategory": "t-shirt | shirt | blouse | kurta | sweater | hoodie | blazer | coat | jacket | cardigan | dupatta | jeans | trousers | skirt | shorts | palazzo | salwar_suit | kurta_set | coord_set | dress | jumpsuit | saree | sneakers | boots | loafers | heels | sandals | bag | belt | scarf",
+    "length": "cropped | waist | hip | regular | knee | midi | maxi | ankle | unspecified",
+    "layerType": "base | mid | outer | unspecified",
+    "color": { "name": "black", "hex": "#111827", "temperature": "neutral" },
+    "fabric": "cotton | linen | wool | cashmere | silk | polyester | denim | leather | nylon | fleece | knit | blend | other",
+    "season": ["all_season"],
+    "formality": 5,
+    "tags": ["long-sleeve", "casual"],
+    "box_2d": [100, 200, 500, 800]
+  }
+]
+`;
+
+      const rawList = await callGeminiJson(apiKey, modelName, promptText, imagePart);
+      if (Array.isArray(rawList) && rawList.length > 0) {
+        const normalized = rawList.slice(0, 5).map((piece) => ({
+          ...normalizeTaggingResult(piece, hintName),
+          box_2d: normalizeBoundingBox(piece.box_2d) || [0, 0, 1000, 1000],
+        }));
+        return normalized;
+      }
+    } catch (err) {
+      console.warn(`Gemini multi-piece detection failed (${modelName}): ${err.message}. Falling back to single item.`);
+    }
   }
 
-  const data = await response.json();
-  const rawText = data.candidates?.[0]?.content?.parts?.[0]?.text;
-  if (!rawText) return null;
-
-  const cleaned = rawText.replace(/```json/g, '').replace(/```/g, '').trim();
-  return JSON.parse(cleaned);
+  return [
+    {
+      ...generateHeuristicTags(hintName),
+      box_2d: [0, 0, 1000, 1000],
+    },
+  ];
 }
 
 function normalizeTaggingResult(raw, fallbackName = '', targetCategory = '') {
@@ -323,4 +391,6 @@ function generateHeuristicTags(name = '', targetCategory = '') {
 
 module.exports = {
   analyzeGarmentImage,
+  analyzeOutfitPieces,
+  normalizeBoundingBox,
 };

@@ -1,5 +1,6 @@
 const { test, describe } = require('node:test');
 const assert = require('node:assert');
+const { normalizeBoundingBox } = require('../src/services/geminiVision.service');
 const {
   scoreGarmentForContext,
   compileFeedbackWeights,
@@ -249,5 +250,12 @@ describe('Fashion AI Stylist & Recommendation Logic Tests', () => {
     assert.strictEqual(looks[0].top, null, 'Top should be null when wearing a one_piece set');
     assert.strictEqual(looks[0].bottom, null, 'Bottom should be null when wearing a one_piece set');
     assert.strictEqual(looks[0].slots.onePieceId, 'set1');
+  });
+
+  test('Bounding-box normalization clamps valid regions and rejects tiny/malformed boxes', () => {
+    assert.deepStrictEqual(normalizeBoundingBox([120, 210, 560, 780]), [120, 210, 560, 780]);
+    assert.deepStrictEqual(normalizeBoundingBox([-20, 10, 1050, 995]), [0, 10, 1000, 995]);
+    assert.strictEqual(normalizeBoundingBox([100, 100, 120, 500]), null);
+    assert.strictEqual(normalizeBoundingBox('bad'), null);
   });
 });

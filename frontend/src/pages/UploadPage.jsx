@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import api from '../api/axios';
 import LoadingSpinner from '../components/LoadingSpinner';
 import ImageCropModal from '../components/ImageCropModal';
+import BatchUploadPanel from '../components/BatchUploadPanel';
 import { removeBackgroundFromFile } from '../utils/backgroundRemoval';
 import { enhanceImageClarity } from '../utils/imageEnhancer';
 import './UploadPage.css';
@@ -107,6 +108,7 @@ export default function UploadPage() {
   const fileInputRef = useRef(null);
   const analysisSeqRef = useRef(0);
 
+  const [uploadMode, setUploadMode] = useState('single'); // 'single' | 'batch'
   const [sourceFile, setSourceFile] = useState(null);
   const [sourcePreviewUrl, setSourcePreviewUrl] = useState(null);
   const [rawFile, setRawFile] = useState(null);
@@ -521,10 +523,30 @@ export default function UploadPage() {
           <span className="upload-page__badge">AI Digital Wardrobe Builder</span>
           <h1 className="upload-page__title">Upload Garment</h1>
           <p className="upload-page__subtitle">
-            Crop a single item or upload a full set — Gemini Vision auto-tags it and cleans the background.
+            Upload a single garment or batch-process multiple outfit photos into clean centered 2D PNGs.
           </p>
+          <div className="upload-mode-tabs">
+            <button
+              type="button"
+              className={`upload-mode-tab ${uploadMode === 'single' ? 'upload-mode-tab--active' : ''}`}
+              onClick={() => setUploadMode('single')}
+            >
+              Single Garment
+            </button>
+            <button
+              type="button"
+              className={`upload-mode-tab ${uploadMode === 'batch' ? 'upload-mode-tab--active' : ''}`}
+              onClick={() => setUploadMode('batch')}
+            >
+              Multi-Photo Batch & Auto-Split
+            </button>
+          </div>
         </div>
 
+        {uploadMode === 'batch' ? (
+          <BatchUploadPanel />
+        ) : (
+        <>
         {error && (
           <div className="auth-card__error animate-fade-in" style={{ marginBottom: 20 }}>
             {error}
@@ -914,6 +936,8 @@ export default function UploadPage() {
             )}
           </button>
         </form>
+        </>
+        )}
       </div>
 
       {isCropOpen && sourcePreviewUrl && (

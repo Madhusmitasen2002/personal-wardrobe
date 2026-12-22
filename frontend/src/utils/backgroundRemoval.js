@@ -1,7 +1,9 @@
+import { formatCatalog2DPng } from './garmentPngPipeline';
+
 /**
  * High-precision client-side garment background removal utility.
- * Uses @imgly/background-removal (isnet_fp16) with crop upscaling
- * and alpha speckle cleanup so cutouts stay clean and solid.
+ * Uses @imgly/background-removal (isnet_fp16) with crop upscaling,
+ * alpha speckle cleanup, and centered 768x768 2D catalog PNG formatting.
  */
 
 export async function removeBackgroundFromFile(imageFile, onProgress = () => {}) {
@@ -33,15 +35,16 @@ export async function removeBackgroundFromFile(imageFile, onProgress = () => {})
     });
 
     const cleanedBlob = await cleanupAlphaSpeckles(rawMaskBlob);
+    const formattedBlob = await formatCatalog2DPng(cleanedBlob, 768);
     const cleanFile = new File(
-      [cleanedBlob],
-      imageFile.name.replace(/\.[^.]+$/, '') + '-cutout.png',
+      [formattedBlob],
+      imageFile.name.replace(/\.[^.]+$/, '') + '-2d.png',
       { type: 'image/png' }
     );
 
     return {
       file: cleanFile,
-      previewUrl: URL.createObjectURL(cleanedBlob),
+      previewUrl: URL.createObjectURL(formattedBlob),
       success: true,
     };
   } catch (err) {

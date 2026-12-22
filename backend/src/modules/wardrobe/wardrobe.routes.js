@@ -19,6 +19,13 @@ router.post(
   controller.analyze
 );
 
+router.post(
+  '/analyze-multi',
+  authMiddleware,
+  upload.single('image'),
+  controller.analyzeMulti
+);
+
 router.patch(
   '/:id',
   authMiddleware,
